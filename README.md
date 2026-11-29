@@ -148,6 +148,12 @@ That account is [deploy/aws/template.yaml](deploy/aws/template.yaml). The first 
 
 `TaskSize` and `DatabaseInstanceClass` move the two lines already in the table. `medium` is the next task size, 0.5 vCPU and 2 GB.
 
+| Parameter | Default | Notes |
+|---|---|---|
+| `ListenerSslPolicy` | `ELBSecurityPolicy-TLS13-1-2-2021-06` | HTTPS listener cipher policy when `EnableLoadBalancer` is true. Allowed values also include `ELBSecurityPolicy-TLS13-1-2-Res-2021-06` and `ELBSecurityPolicy-TLS13-1-2-FIPS-2023-04`. |
+
+**Upgrade note.** A stack that already has a load balancer stops accepting TLS 1.0 and TLS 1.1 on the next deploy, because the listener now sets an explicit policy instead of the ELB default. The listener updates in place; nothing is replaced.
+
 ```bash
 aws ssm put-parameter \
   --name /fathom/fathom/database/password \
