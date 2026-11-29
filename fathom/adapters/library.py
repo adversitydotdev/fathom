@@ -1,12 +1,15 @@
 """Library revisions (RFC 0002 section 3): the files under `library/` at one commit."""
 
 import asyncio
+import hashlib
 import shutil
 import tempfile
 from pathlib import Path
 
+from fathom.errors import Invalid
 from fathom.kernel.bundles import BundleError, load_text, read_manifest
-from fathom.operations.sources import LibraryRevision
+from fathom.operations.restore import ARCHIVE_SUFFIXES, extract_archive
+from fathom.operations.sources import Fetcher, LibraryRevision
 
 
 def _version_of(root: Path) -> str:
@@ -15,6 +18,89 @@ def _version_of(root: Path) -> str:
     except (OSError, BundleError) as exc:
         raise ValueError(f"no readable library manifest in {root}: {exc}") from exc
     return str(manifest.get("version", ""))
+
+
+def _read_commit_file(repo_root: Path) -> str:
+    """The git commit recorded at the repository root of a library tarball.
+
+    Packagers place a single-line `COMMIT` file beside the `library/` tree.
+    """
+    path = repo_root / "COMMIT"
+    try:
+        commit = path.read_text(encoding="utf-8").strip()
+    except OSError as exc:
+        raise ValueError(f"library tarball has no readable COMMIT file at {path}: {exc}") from exc
+    if not commit:
+        raise ValueError("library tarball COMMIT file is empty")
+    return commit
+
+
+def _commit_repo_root(library_root: Path, extract_into: Path) -> Path:
+    for root in (library_root, library_root.parent, extract_into):
+        if (root / "COMMIT").is_file():
+            return root
+    raise ValueError("library tarball has no COMMIT file at its repository root")
+
+
+class TarballLibrary:
+    """A pinned `.tar.gz` of the ogrl-library repository at one commit.
+
+    The archive holds a `COMMIT` file at its root and a `library/` tree (or a
+    top-level bundle that is already the library tree). The SHA-256 of the
+    tarball bytes is checked on every checkout. A pull that names a different
+    version or commit is refused.
+    """
+
+    def __init__(self, uri: str, digest: str, fetcher: Fetcher) -> None:
+        lowered = uri.lower()
+        if not any(lowered.endswith(suffix) for suffix in ARCHIVE_SUFFIXES):
+            raise ValueError("FATHOM_LIBRARY_URI must name a .tar.gz or .tgz archive")
+        expected = digest.strip().lower()
+        if len(expected) != 64 or any(c not in "0123456789abcdef" for c in expected):
+            raise ValueError("FATHOM_LIBRARY_SHA256 must be a 64-character hex digest")
+        self._uri = uri
+        self._digest = expected
+        self._fetcher = fetcher
+        self._checkouts: list[Path] = []
+        self._commit: str | None = None
+        self._version: str | None = None
+        self._root: Path | None = None
+
+    async def _materialize(self) -> None:
+        if self._root is not None:
+            return
+        content = await self._fetcher.fetch(self._uri)
+        actual = hashlib.sha256(content).hexdigest()
+        if actual != self._digest:
+            raise ValueError(
+                f"library tarball digest is {actual}, not the configured {self._digest}"
+            )
+        target = Path(tempfile.mkdtemp(prefix="ogrl-library-tar-"))
+        self._checkouts.append(target)
+        try:
+            library_root = extract_archive(content, target)
+        except Invalid as exc:
+            raise ValueError(str(exc)) from exc
+        self._root = library_root
+        self._commit = _read_commit_file(_commit_repo_root(library_root, target))
+        self._version = _version_of(library_root)
+
+    async def checkout(self, version: str | None, commit: str | None) -> LibraryRevision:
+        await self._materialize()
+        assert self._root is not None and self._commit is not None and self._version is not None
+        if version and version != self._version:
+            raise ValueError(f"this deployment holds library {self._version}, not {version}")
+        if commit and commit != self._commit:
+            raise ValueError(f"this deployment's library tarball is not at commit {commit}")
+        return LibraryRevision(self._root, self._version, self._commit)
+
+    def cleanup(self) -> None:
+        for path in self._checkouts:
+            shutil.rmtree(path, ignore_errors=True)
+        self._checkouts.clear()
+        self._root = None
+        self._commit = None
+        self._version = None
 
 
 class DirectoryLibrary:
