@@ -146,6 +146,8 @@ That account is [deploy/aws/template.yaml](deploy/aws/template.yaml). The first 
 | `EnableRdsProxy` | $22.30 for a `db.t4g.micro`: $0.015 per vCPU-hour and that class has 2 vCPUs ($21.90), plus $0.40 for the Secrets Manager secret the proxy requires. It bills whether or not a task is connected. |
 | `EnableQueue` | $0 at one worker. SQS includes 1 million requests a month, and a long poll every 20 seconds stays under that. After the free tier, requests are $0.40 per million. |
 | `LogRetentionDays` at default (30) | $0 at typical volume. Longer retention keeps more log data and can raise the $0.03 per GB-month storage charge after ingestion. |
+| `RestrictTaskEgress` | $0. Replaces all-traffic task egress with TCP 443 to the internet and TCP 5432 to the database or RDS proxy security group. SSH, `git://`, and `http://` sources stop working. |
+| `AlbIngressPrefixListId` | $0. When set, the load balancer accepts HTTP and HTTPS only from that customer-managed prefix list instead of `0.0.0.0/0`. |
 
 `TaskSize` and `DatabaseInstanceClass` move the two lines already in the table. `medium` is the next task size, 0.5 vCPU and 2 GB.
 
@@ -154,6 +156,8 @@ That account is [deploy/aws/template.yaml](deploy/aws/template.yaml). The first 
 | `ListenerSslPolicy` | `ELBSecurityPolicy-TLS13-1-2-2021-06` | HTTPS listener cipher policy when `EnableLoadBalancer` is true. Allowed values also include `ELBSecurityPolicy-TLS13-1-2-Res-2021-06` and `ELBSecurityPolicy-TLS13-1-2-FIPS-2023-04`. |
 
 **Upgrade note.** A stack that already has a load balancer stops accepting TLS 1.0 and TLS 1.1 on the next deploy, because the listener now sets an explicit policy instead of the ELB default. The listener updates in place; nothing is replaced.
+
+With `RestrictTaskEgress` set to `true`, integrations and restores must use HTTPS URLs. Git over SSH, `git://` remotes, and plain `http://` library or source URLs fail at the security group.
 
 ```bash
 aws ssm put-parameter \

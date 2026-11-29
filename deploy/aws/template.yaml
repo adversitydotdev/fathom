@@ -51,6 +51,8 @@ Metadata:
           - EnableNatGateway
           - EnableRdsProxy
           - EnableQueue
+          - RestrictTaskEgress
+          - AlbIngressPrefixListId
       - Label:
           default: Encryption
         Parameters:
@@ -263,6 +265,18 @@ Parameters:
       first two /24 blocks; private subnets use the tenth and eleventh. Set at
       creation only. Changing this on a live stack replaces the VPC, subnets,
       and RDS instance.
+  RestrictTaskEgress:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: >
+      Task egress is TCP 443 anywhere and TCP 5432 to the database or proxy
+      group. SSH, git://, and http:// sources fail when true.
+  AlbIngressPrefixListId:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^pl-[0-9a-f]+$"
+    Description: Customer-managed prefix list for load balancer ports 80 and 443. Empty is 0.0.0.0/0.
   AvailabilityZoneA:
     Type: String
     Default: ""
@@ -492,6 +506,11 @@ Conditions:
   JobWithNat: !And
     - !Condition JobOn
     - !Condition NatOn
+  RestrictTaskEgressOn: !Equals [!Ref RestrictTaskEgress, "true"]
+  HasAlbIngressPrefixList: !Not [!Equals [!Ref AlbIngressPrefixListId, ""]]
+  JobTaskEgressPostgresOn: !And
+    - !Condition RestrictTaskEgressOn
+    - !Condition JobEnabled
 
 Mappings:
   TaskSize:
@@ -674,11 +693,27 @@ Resources:
       GroupDescription: Fathom API and web task
       VpcId: !Ref Vpc
       SecurityGroupEgress:
-        - IpProtocol: "-1"
-          CidrIp: 0.0.0.0/0
+        - !If
+          - RestrictTaskEgressOn
+          - IpProtocol: tcp
+            FromPort: 443
+            ToPort: 443
+            CidrIp: 0.0.0.0/0
+          - IpProtocol: "-1"
+            CidrIp: 0.0.0.0/0
       Tags:
         - Key: Name
           Value: !Sub ${AWS::StackName}-api
+
+  ApiTaskEgressPostgres:
+    Condition: RestrictTaskEgressOn
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId: !Ref ApiSecurityGroup
+      IpProtocol: tcp
+      FromPort: 5432
+      ToPort: 5432
+      DestinationSecurityGroupId: !If [ProxyOn, !Ref ProxySecurityGroup, !Ref DatabaseSecurityGroup]
 
   ApiIngressPublic:
     Condition: TaskPublicHttps
@@ -698,11 +733,27 @@ Resources:
       GroupDescription: Fathom job task
       VpcId: !Ref Vpc
       SecurityGroupEgress:
-        - IpProtocol: "-1"
-          CidrIp: 0.0.0.0/0
+        - !If
+          - RestrictTaskEgressOn
+          - IpProtocol: tcp
+            FromPort: 443
+            ToPort: 443
+            CidrIp: 0.0.0.0/0
+          - IpProtocol: "-1"
+            CidrIp: 0.0.0.0/0
       Tags:
         - Key: Name
           Value: !Sub ${AWS::StackName}-jobs
+
+  JobTaskEgressPostgres:
+    Condition: JobTaskEgressPostgresOn
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId: !Ref JobSecurityGroup
+      IpProtocol: tcp
+      FromPort: 5432
+      ToPort: 5432
+      DestinationSecurityGroupId: !If [ProxyOn, !Ref ProxySecurityGroup, !Ref DatabaseSecurityGroup]
 
   DatabaseSecurityGroup:
     Type: AWS::EC2::SecurityGroup
@@ -742,14 +793,26 @@ Resources:
       GroupDescription: Fathom load balancer
       VpcId: !Ref Vpc
       SecurityGroupIngress:
-        - IpProtocol: tcp
-          FromPort: 443
-          ToPort: 443
-          CidrIp: 0.0.0.0/0
-        - IpProtocol: tcp
-          FromPort: 80
-          ToPort: 80
-          CidrIp: 0.0.0.0/0
+        - !If
+          - HasAlbIngressPrefixList
+          - IpProtocol: tcp
+            FromPort: 443
+            ToPort: 443
+            SourcePrefixListId: !Ref AlbIngressPrefixListId
+          - IpProtocol: tcp
+            FromPort: 443
+            ToPort: 443
+            CidrIp: 0.0.0.0/0
+        - !If
+          - HasAlbIngressPrefixList
+          - IpProtocol: tcp
+            FromPort: 80
+            ToPort: 80
+            SourcePrefixListId: !Ref AlbIngressPrefixListId
+          - IpProtocol: tcp
+            FromPort: 80
+            ToPort: 80
+            CidrIp: 0.0.0.0/0
       Tags:
         - Key: Name
           Value: !Sub ${AWS::StackName}-alb
