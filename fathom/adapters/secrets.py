@@ -152,9 +152,16 @@ class SsmVault:
             return None
 
     def put(self, name: str, value: str) -> None:
-        self._ssm().put_parameter(
-            Name=self._name(name), Value=value, Type="SecureString", Overwrite=True
-        )
+        params: dict[str, str | bool] = {
+            "Name": self._name(name),
+            "Value": value,
+            "Type": "SecureString",
+            "Overwrite": True,
+        }
+        kms_key = os.environ.get("FATHOM_KMS_KEY_ID")
+        if kms_key:
+            params["KeyId"] = kms_key
+        self._ssm().put_parameter(**params)
 
     def delete(self, name: str) -> None:
         try:
