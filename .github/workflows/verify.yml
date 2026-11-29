@@ -25,7 +25,8 @@ jobs:
           python-version: "3.12"
       - run: pip install cfn-lint
       - run: cfn-lint deploy/aws/template.yaml
-      - run: '! grep -n '\''arn:aws:'\'' deploy/aws/template.yaml'
+      - name: Partition-scoped IAM ARNs
+        run: "! grep -n 'arn:aws:' deploy/aws/template.yaml"
       - name: Template size
         run: |
           size=$(wc -c < deploy/aws/template.yaml)
