@@ -19,6 +19,7 @@ Metadata:
           - WebImageTag
           - EnableJobService
           - JobTaskSize
+          - EnableContainerInsights
       - Label:
           default: Database
         Parameters:
@@ -31,6 +32,8 @@ Metadata:
           - DatabaseUsername
           - DatabasePasswordVersion
           - DeletionProtection
+          - RdsLogExports
+          - BackupRetentionDays
       - Label:
           default: Network
         Parameters:
@@ -173,6 +176,27 @@ Parameters:
     Default: "true"
     AllowedValues: ["true", "false"]
     Description: Block database deletion. Set false before deleting the stack.
+  RdsLogExports:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: >
+      Export postgresql and upgrade logs to CloudWatch and log connections and
+      disconnections. Turning this on or off replaces the database parameter
+      group; plan a reboot so the instance picks up the change.
+  BackupRetentionDays:
+    Type: Number
+    Default: 7
+    MinValue: 1
+    MaxValue: 35
+    Description: Automated backup retention for the database in days.
+  EnableContainerInsights:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: >
+      Turn on Container Insights on the ECS cluster. Adds CloudWatch metrics
+      beyond the defaults.
   DomainName:
     Type: String
     Default: ""
@@ -483,6 +507,8 @@ Conditions:
   ProxyOn: !Equals [!Ref EnableRdsProxy, "true"]
   QueueOn: !Equals [!Ref EnableQueue, "true"]
   HasKmsKey: !Not [!Equals [!Ref KmsKeyArn, ""]]
+  RdsLogExportsOn: !Equals [!Ref RdsLogExports, "true"]
+  ContainerInsightsOn: !Equals [!Ref EnableContainerInsights, "true"]
   DirectDatabase: !Not [!Condition ProxyOn]
   JobDirectDatabase: !And
     - !Condition JobEnabled
@@ -985,6 +1011,17 @@ Resources:
       Parameters:
         rds.force_ssl: "1"
 
+  DatabaseParameterGroupWithLogging:
+    Condition: RdsLogExportsOn
+    Type: AWS::RDS::DBParameterGroup
+    Properties:
+      Family: !Ref DatabaseFamily
+      Description: Fathom PostgreSQL with connection logging
+      Parameters:
+        rds.force_ssl: "1"
+        log_connections: "1"
+        log_disconnections: "1"
+
   Database:
     Type: AWS::RDS::DBInstance
     DeletionPolicy: Snapshot
@@ -996,7 +1033,10 @@ Resources:
       DBName: !Ref DatabaseName
       MasterUsername: !Ref DatabaseUsername
       MasterUserPassword: !Sub "{{resolve:ssm-secure:/fathom/${AWS::StackName}/database/password:${DatabasePasswordVersion}}}"
-      DBParameterGroupName: !Ref DatabaseParameterGroup
+      DBParameterGroupName: !If
+        - RdsLogExportsOn
+        - !Ref DatabaseParameterGroupWithLogging
+        - !Ref DatabaseParameterGroup
       DBSubnetGroupName: !Ref DatabaseSubnetGroup
       VPCSecurityGroups:
         - !Ref DatabaseSecurityGroup
@@ -1008,7 +1048,11 @@ Resources:
       KmsKeyId: !If [HasKmsKey, !Ref KmsKeyArn, !Ref AWS::NoValue]
       MultiAZ: false
       PubliclyAccessible: false
-      BackupRetentionPeriod: 7
+      BackupRetentionPeriod: !Ref BackupRetentionDays
+      EnableCloudwatchLogsExports: !If
+        - RdsLogExportsOn
+        - [postgresql, upgrade]
+        - !Ref AWS::NoValue
       AutoMinorVersionUpgrade: true
       AllowMajorVersionUpgrade: false
       CopyTagsToSnapshot: true
@@ -1389,7 +1433,7 @@ Resources:
       ClusterName: !Sub ${AWS::StackName}
       ClusterSettings:
         - Name: containerInsights
-          Value: disabled
+          Value: !If [ContainerInsightsOn, enabled, disabled]
 
   ApiTaskDefinition:
     Type: AWS::ECS::TaskDefinition

@@ -148,8 +148,10 @@ That account is [deploy/aws/template.yaml](deploy/aws/template.yaml). The first 
 | `LogRetentionDays` at default (30) | $0 at typical volume. Longer retention keeps more log data and can raise the $0.03 per GB-month storage charge after ingestion. |
 | `RestrictTaskEgress` | $0. Replaces all-traffic task egress with TCP 443 to the internet and TCP 5432 to the database or RDS proxy security group. SSH, `git://`, and `http://` sources stop working. |
 | `AlbIngressPrefixListId` | $0. When set, the load balancer accepts HTTP and HTTPS only from that customer-managed prefix list instead of `0.0.0.0/0`. |
+| `EnableContainerInsights` | CloudWatch custom metrics for the cluster and tasks, typically a few dollars a month at small scale. Exact cost depends on task count and metric volume. |
+| `RdsLogExports` | PostgreSQL and upgrade log ingestion to CloudWatch at $0.50 per GB after the account's included 5 GB. Connection events add volume. |
 
-`TaskSize` and `DatabaseInstanceClass` move the two lines already in the table. `medium` is the next task size, 0.5 vCPU and 2 GB.
+`TaskSize` and `DatabaseInstanceClass` move the two lines already in the table. `BackupRetentionDays` only changes cost if automated backup storage grows past the size of the database volume. `medium` is the next task size, 0.5 vCPU and 2 GB.
 
 | Parameter | Default | Notes |
 |---|---|---|
