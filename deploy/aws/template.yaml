@@ -1760,9 +1760,6 @@ Outputs:
   VpcId:
     Description: VPC the stack creates.
     Value: !Ref Vpc
-  VpcCidr:
-    Description: CIDR block of the VPC.
-    Value: !GetAtt Vpc.CidrBlock
   PrivateSubnetIds:
     Description: Comma-separated private subnet IDs.
     Value: !Join [",", [!Ref PrivateSubnetA, !Ref PrivateSubnetB]]
