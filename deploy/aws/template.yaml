@@ -38,9 +38,10 @@ Metadata:
           - AvailabilityZoneA
           - AvailabilityZoneB
       - Label:
-          default: Name, mail, and the load balancer
+          default: Name, optional mail (EnableMail), and the load balancer
         Parameters:
           - DomainName
+          - EnableMail
           - PublicUrl
           - HostedZoneId
           - EnableLoadBalancer
@@ -174,7 +175,18 @@ Parameters:
     Type: String
     Default: ""
     AllowedPattern: "^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?\\.[a-z]{2,}$"
-    Description: Domain for the SES identity and, with a hosted zone and load balancer, the alias record. Empty skips mail.
+    Description: >
+      DNS name for the load balancer alias when HostedZoneId is set. SES identity,
+      DKIM records, and ses:SendEmail on the task role are controlled by EnableMail.
+      Empty turns both off.
+  EnableMail:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: >
+      Create the SES domain identity, DKIM Route 53 records (when HostedZoneId is set),
+      and MailPolicy on the task role. Requires DomainName. Set false where SES is
+      unavailable or mail is not wanted. Fathom does not send mail today.
   PublicUrl:
     Type: String
     Default: ""
@@ -183,7 +195,7 @@ Parameters:
   HostedZoneId:
     Type: String
     Default: ""
-    Description: Route 53 hosted zone for DomainName. The stack writes the SES DKIM records and, with the load balancer, an alias.
+    Description: Route 53 hosted zone for DomainName. With EnableMail, the stack writes SES DKIM records; with the load balancer, an alias.
   EnableLoadBalancer:
     Type: String
     Default: "false"
@@ -437,6 +449,13 @@ Conditions:
     - !Condition AlbRequested
   TaskPublicHttps: !Not [!Condition AlbRequested]
   HasDomain: !Not [!Equals [!Ref DomainName, ""]]
+  EnableMailOn: !Equals [!Ref EnableMail, "true"]
+  MailOn: !And
+    - !Condition HasDomain
+    - !Condition EnableMailOn
+  MailDkimOn: !And
+    - !Condition MailOn
+    - !Condition HasZone
   HasZone: !And
     - !Condition HasDomain
     - !Not [!Equals [!Ref HostedZoneId, ""]]
@@ -1051,7 +1070,7 @@ Resources:
         - !Ref Database
 
   SesIdentity:
-    Condition: HasDomain
+    Condition: MailOn
     Type: AWS::SES::EmailIdentity
     Properties:
       EmailIdentity: !Ref DomainName
@@ -1059,7 +1078,7 @@ Resources:
         SigningEnabled: true
 
   SesDkimRecord1:
-    Condition: HasZone
+    Condition: MailDkimOn
     Type: AWS::Route53::RecordSet
     Properties:
       HostedZoneId: !Ref HostedZoneId
@@ -1070,7 +1089,7 @@ Resources:
         - !GetAtt SesIdentity.DkimDNSTokenValue1
 
   SesDkimRecord2:
-    Condition: HasZone
+    Condition: MailDkimOn
     Type: AWS::Route53::RecordSet
     Properties:
       HostedZoneId: !Ref HostedZoneId
@@ -1081,7 +1100,7 @@ Resources:
         - !GetAtt SesIdentity.DkimDNSTokenValue2
 
   SesDkimRecord3:
-    Condition: HasZone
+    Condition: MailDkimOn
     Type: AWS::Route53::RecordSet
     Properties:
       HostedZoneId: !Ref HostedZoneId
@@ -1244,7 +1263,7 @@ Resources:
                       kms:ViaService: !Sub ssm.${AWS::Region}.amazonaws.com
 
   MailPolicy:
-    Condition: HasDomain
+    Condition: MailOn
     Type: AWS::IAM::Policy
     Properties:
       PolicyName: mail
@@ -1832,20 +1851,20 @@ Outputs:
     Condition: DnsAlias
     Value: !Sub https://${DomainName}
   SesDkimName1:
-    Condition: HasDomain
+    Condition: MailOn
     Value: !GetAtt SesIdentity.DkimDNSTokenName1
   SesDkimValue1:
-    Condition: HasDomain
+    Condition: MailOn
     Value: !GetAtt SesIdentity.DkimDNSTokenValue1
   SesDkimName2:
-    Condition: HasDomain
+    Condition: MailOn
     Value: !GetAtt SesIdentity.DkimDNSTokenName2
   SesDkimValue2:
-    Condition: HasDomain
+    Condition: MailOn
     Value: !GetAtt SesIdentity.DkimDNSTokenValue2
   SesDkimName3:
-    Condition: HasDomain
+    Condition: MailOn
     Value: !GetAtt SesIdentity.DkimDNSTokenName3
   SesDkimValue3:
-    Condition: HasDomain
+    Condition: MailOn
     Value: !GetAtt SesIdentity.DkimDNSTokenValue3

@@ -127,7 +127,7 @@ The production account in [RFC 0003](https://tools.adversity.dev/rfcs/0003-appli
 | RDS gp3, 20 GB | $0.115 per GB-month | $2.30 |
 | S3 Standard, 5 GB of evidence | $0.023 per GB-month | $0.12 |
 | SSM Parameter Store, standard parameters | no charge | $0.00 |
-| SES, no mail sent | $0.10 per 1,000 messages | $0.00 |
+| SES, no mail sent (`EnableMail` true with `DomainName` set; Fathom does not send yet) | $0.10 per 1,000 messages | $0.00 |
 | CloudWatch Logs, under 5 GB | $0.50 per GB ingested after the included 5 GB | $0.00 |
 | **Total** | | **$26.26** |
 
