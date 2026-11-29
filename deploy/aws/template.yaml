@@ -32,6 +32,12 @@ Metadata:
           - DatabasePasswordVersion
           - DeletionProtection
       - Label:
+          default: Network
+        Parameters:
+          - VpcCidr
+          - AvailabilityZoneA
+          - AvailabilityZoneB
+      - Label:
           default: Name, mail, and the load balancer
         Parameters:
           - DomainName
@@ -42,8 +48,6 @@ Metadata:
           - EnableNatGateway
           - EnableRdsProxy
           - EnableQueue
-          - AvailabilityZoneA
-          - AvailabilityZoneB
       - Label:
           default: Encryption
         Parameters:
@@ -210,6 +214,16 @@ Parameters:
       Create an SQS queue and a dead-letter queue. FATHOM_QUEUE_URL is set to
       the queue, and empty when this is false. The job row remains the record
       of the work. The message is the wake-up.
+  VpcCidr:
+    Type: String
+    Default: 10.42.0.0/16
+    AllowedPattern: >-
+      ^(10\.(\d|[1-9]\d|1\d\d|2[0-4]\d|25[0-5])\.(\d|[1-9]\d|1\d\d|2[0-4]\d|25[0-5])\.(\d|[1-9]\d|1\d\d|2[0-4]\d|25[0-5])/(1[6-9]|20)|172\.(1[6-9]|2\d|3[01])\.(\d|[1-9]\d|1\d\d|2[0-4]\d|25[0-5])\.(\d|[1-9]\d|1\d\d|2[0-4]\d|25[0-5])/(1[6-9]|20)|192\.168\.(\d|[1-9]\d|1\d\d|2[0-4]\d|25[0-5])\.(\d|[1-9]\d|1\d\d|2[0-4]\d|25[0-5])/(1[6-9]|20))$
+    Description: >
+      VPC CIDR block (RFC 1918, prefix /16 to /20). Public subnets use the
+      first two /24 blocks; private subnets use the tenth and eleventh. Set at
+      creation only. Changing this on a live stack replaces the VPC, subnets,
+      and RDS instance.
   AvailabilityZoneA:
     Type: String
     Default: ""
@@ -400,7 +414,7 @@ Resources:
   Vpc:
     Type: AWS::EC2::VPC
     Properties:
-      CidrBlock: 10.42.0.0/16
+      CidrBlock: !Ref VpcCidr
       EnableDnsSupport: true
       EnableDnsHostnames: true
       Tags:
@@ -449,7 +463,7 @@ Resources:
     Properties:
       VpcId: !Ref Vpc
       AvailabilityZone: !If [HasAzA, !Ref AvailabilityZoneA, !Select [0, !GetAZs ""]]
-      CidrBlock: 10.42.0.0/24
+      CidrBlock: !Select [0, !Cidr [!Ref VpcCidr, 12, 8]]
       MapPublicIpOnLaunch: false
       Tags:
         - Key: Name
@@ -460,7 +474,7 @@ Resources:
     Properties:
       VpcId: !Ref Vpc
       AvailabilityZone: !If [HasAzB, !Ref AvailabilityZoneB, !Select [1, !GetAZs ""]]
-      CidrBlock: 10.42.1.0/24
+      CidrBlock: !Select [1, !Cidr [!Ref VpcCidr, 12, 8]]
       MapPublicIpOnLaunch: false
       Tags:
         - Key: Name
@@ -473,7 +487,7 @@ Resources:
     Properties:
       VpcId: !Ref Vpc
       AvailabilityZone: !If [HasAzA, !Ref AvailabilityZoneA, !Select [0, !GetAZs ""]]
-      CidrBlock: 10.42.10.0/24
+      CidrBlock: !Select [10, !Cidr [!Ref VpcCidr, 12, 8]]
       MapPublicIpOnLaunch: false
       Tags:
         - Key: Name
@@ -484,7 +498,7 @@ Resources:
     Properties:
       VpcId: !Ref Vpc
       AvailabilityZone: !If [HasAzB, !Ref AvailabilityZoneB, !Select [1, !GetAZs ""]]
-      CidrBlock: 10.42.11.0/24
+      CidrBlock: !Select [11, !Cidr [!Ref VpcCidr, 12, 8]]
       MapPublicIpOnLaunch: false
       Tags:
         - Key: Name
@@ -1596,6 +1610,9 @@ Resources:
         EvaluateTargetHealth: true
 
 Outputs:
+  VpcCidr:
+    Description: VPC CIDR block passed at stack creation.
+    Value: !Ref VpcCidr
   BucketName:
     Description: Private bucket for evidence, policy bodies, and renders.
     Value: !Ref Bucket
