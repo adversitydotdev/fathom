@@ -20,6 +20,7 @@ Metadata:
           - EnableJobService
           - JobTaskSize
           - EnableContainerInsights
+          - UseFipsEndpoints
       - Label:
           default: Database
         Parameters:
@@ -301,6 +302,13 @@ Parameters:
     Default: ""
     AllowedPattern: "^$|^pl-[0-9a-f]+$"
     Description: Customer-managed prefix list for load balancer ports 80 and 443. Empty is 0.0.0.0/0.
+  UseFipsEndpoints:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: >
+      FIPS endpoints for Fathom's own AWS SDK calls (S3, SSM, SQS, STS). Does
+      not change ECS agent traffic or the ALB.
   AvailabilityZoneA:
     Type: String
     Default: ""
@@ -509,6 +517,7 @@ Conditions:
   HasKmsKey: !Not [!Equals [!Ref KmsKeyArn, ""]]
   RdsLogExportsOn: !Equals [!Ref RdsLogExports, "true"]
   ContainerInsightsOn: !Equals [!Ref EnableContainerInsights, "true"]
+  FipsOn: !Equals [!Ref UseFipsEndpoints, "true"]
   DirectDatabase: !Not [!Condition ProxyOn]
   JobDirectDatabase: !And
     - !Condition JobEnabled
@@ -1526,6 +1535,11 @@ Resources:
               - Name: FATHOM_LIBRARY_SHA256
                 Value: !Ref LibrarySha256
               - !Ref AWS::NoValue
+            - !If
+              - FipsOn
+              - Name: AWS_USE_FIPS_ENDPOINT
+                Value: "true"
+              - !Ref AWS::NoValue
           Secrets:
             - Name: FATHOM_DATABASE_PASSWORD
               ValueFrom: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/fathom/${AWS::StackName}/database/password:${DatabasePasswordVersion}
@@ -1620,6 +1634,11 @@ Resources:
               - HasLibraryUri
               - Name: FATHOM_LIBRARY_SHA256
                 Value: !Ref LibrarySha256
+              - !Ref AWS::NoValue
+            - !If
+              - FipsOn
+              - Name: AWS_USE_FIPS_ENDPOINT
+                Value: "true"
               - !Ref AWS::NoValue
           Secrets:
             - Name: FATHOM_DATABASE_PASSWORD

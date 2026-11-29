@@ -279,6 +279,23 @@ After deploy, read outputs with `aws cloudformation describe-stacks --stack-name
 | `ApplicationUrl` | ALB with Route 53 alias | HTTPS URL when `HostedZoneId` is set |
 | `SesDkimName1` through `SesDkimValue3` | `DomainName` set | DKIM CNAME records for SES |
 
+### FIPS endpoints (`UseFipsEndpoints`)
+
+Set `UseFipsEndpoints` to `true` to place `AWS_USE_FIPS_ENDPOINT=true` on the API and job `fathom` containers. That steers the kernel's boto3 clients (S3, SSM, SQS, STS, and SES when mail is configured) toward [FIPS endpoints](https://aws.amazon.com/compliance/fips/). The parameter does not change the load balancer, ECS agent traffic, or the live AWS evidence integration until [fathom-aws#3](https://github.com/adversitydotdev/fathom-aws/issues/3) ships; that integration is expected to read the same environment variable.
+
+The cost table above uses US East (N. Virginia). In that region, those kernel services each have a FIPS hostname on the AWS page. Outside `us-east-1`, `us-east-2`, `us-west-1`, and `us-west-2`, many of them have no regional FIPS endpoint; check the table for your deployment region before enabling the flag. IAM FIPS is the global `iam-fips.amazonaws.com` hostname (relevant to live evidence for EC2, RDS, KMS, CloudTrail, and GuardDuty once fathom-aws honors the variable).
+
+`AWS_USE_FIPS_ENDPOINT` on the task definition does not switch ECS-managed paths:
+
+| Path | Service | Notes |
+|---|---|---|
+| Container image pull | ECR | Execution role, Fargate agent |
+| Container logs | CloudWatch Logs | `awslogs` driver |
+| Injected secrets | SSM Parameter Store | Execution role at task start |
+| OIDC client secret | SSM Parameter Store | Same, when OIDC is configured |
+
+VPC interface endpoints for those paths are left to a wrapping stack (for example the CMMC enclave).
+
 ## Standard Library & CLI Toolchain
 
 Catalog import, strict YAML 1.2 linting/formatting, bundle packing, and OSCAL 1.2.3 rendering are provided by [`adversitydotdev/ogrl-rs`](https://github.com/adversitydotdev/ogrl-rs) (consumed in-process via the `ogrl-rs` Python wheel and available as the standalone `ogrl` CLI).
