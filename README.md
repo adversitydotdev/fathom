@@ -235,6 +235,44 @@ The key lives outside the stack. Its key policy must allow AWS to use the key on
 
 S3, SQS, Secrets Manager, and ECR reach the key through the task and execution IAM policies when `KmsKeyArn` is set. The execution role name includes a CloudFormation suffix; read it from the stack resources tab or `aws cloudformation describe-stack-resources`.
 
+### Stack outputs
+
+After deploy, read outputs with `aws cloudformation describe-stacks --stack-name fathom --query 'Stacks[0].Outputs'`. Conditional outputs appear only when their parameter set enables the resource.
+
+| Output | When present | Purpose |
+| --- | --- | --- |
+| `VpcId` | always | VPC for flow logs, peering, or wrapper stacks |
+| `VpcCidr` | always | VPC-CIDR for security reviews |
+| `PrivateSubnetIds` | always | Comma-separated private subnet IDs |
+| `PublicSubnetIds` | always | Comma-separated public subnet IDs |
+| `ApiSecurityGroupId` | always | Task security group for API and web |
+| `JobSecurityGroupId` | `EnableJobService` true | Task security group for jobs |
+| `DatabaseSecurityGroupId` | always | RDS instance security group |
+| `ProxySecurityGroupId` | `EnableRdsProxy` true | RDS proxy security group |
+| `NatGatewayId` | `EnableNatGateway` true | NAT gateway for private tasks |
+| `TaskRoleArn` | always | Runtime IAM role for tasks |
+| `ExecutionRoleArn` | always | Fargate execution role |
+| `ClusterArn` | always | ECS cluster ARN |
+| `ApiLogGroupName` | always | API container log group |
+| `WebLogGroupName` | always | Web container log group |
+| `JobLogGroupName` | always | Job container log group |
+| `BucketName` | always | Evidence and policy S3 bucket |
+| `ApiRepositoryUri` | always | ECR URI for the API image |
+| `WebRepositoryUri` | always | ECR URI for the web image |
+| `ConfigurationPrefix` | always | SSM prefix for secrets and TLS |
+| `DatabaseEndpoint` | always | PostgreSQL hostname |
+| `ClusterName` | always | ECS cluster name |
+| `ServiceName` | services on, no ALB | API ECS service name |
+| `ServiceNameBehindLoadBalancer` | ALB without NAT | API service behind ALB |
+| `ServiceNamePrivate` | ALB with NAT | API service in private subnets |
+| `JobServiceName` | job on, no NAT | Job ECS service name |
+| `JobServiceNamePrivate` | job and NAT on | Job service in private subnets |
+| `QueueUrl` | `EnableQueue` true | SQS queue for background jobs |
+| `ProxyEndpoint` | `EnableRdsProxy` true | RDS Proxy endpoint |
+| `LoadBalancerDnsName` | `EnableLoadBalancer` true | ALB DNS name |
+| `ApplicationUrl` | ALB with Route 53 alias | HTTPS URL when `HostedZoneId` is set |
+| `SesDkimName1` through `SesDkimValue3` | `DomainName` set | DKIM CNAME records for SES |
+
 ## Standard Library & CLI Toolchain
 
 Catalog import, strict YAML 1.2 linting/formatting, bundle packing, and OSCAL 1.2.3 rendering are provided by [`adversitydotdev/ogrl-rs`](https://github.com/adversitydotdev/ogrl-rs) (consumed in-process via the `ogrl-rs` Python wheel and available as the standalone `ogrl` CLI).

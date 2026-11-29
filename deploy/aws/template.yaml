@@ -1754,6 +1754,54 @@ Outputs:
     Value: !GetAtt Database.Endpoint.Address
   ClusterName:
     Value: !Ref Cluster
+  ClusterArn:
+    Description: ECS cluster ARN.
+    Value: !GetAtt Cluster.Arn
+  VpcId:
+    Description: VPC the stack creates.
+    Value: !Ref Vpc
+  VpcCidr:
+    Description: CIDR block of the VPC.
+    Value: !GetAtt Vpc.CidrBlock
+  PrivateSubnetIds:
+    Description: Comma-separated private subnet IDs.
+    Value: !Join [",", [!Ref PrivateSubnetA, !Ref PrivateSubnetB]]
+  PublicSubnetIds:
+    Description: Comma-separated public subnet IDs.
+    Value: !Join [",", [!Ref PublicSubnetA, !Ref PublicSubnetB]]
+  ApiSecurityGroupId:
+    Description: Security group for API and web tasks.
+    Value: !Ref ApiSecurityGroup
+  JobSecurityGroupId:
+    Condition: JobEnabled
+    Description: Security group for the job task when EnableJobService is true.
+    Value: !Ref JobSecurityGroup
+  DatabaseSecurityGroupId:
+    Description: Security group for the PostgreSQL instance.
+    Value: !Ref DatabaseSecurityGroup
+  ProxySecurityGroupId:
+    Condition: ProxyOn
+    Description: Security group for the RDS proxy when EnableRdsProxy is true.
+    Value: !Ref ProxySecurityGroup
+  NatGatewayId:
+    Condition: NatOn
+    Description: NAT gateway when EnableNatGateway is true.
+    Value: !Ref NatGateway
+  TaskRoleArn:
+    Description: IAM role assumed by Fargate tasks.
+    Value: !GetAtt TaskRole.Arn
+  ExecutionRoleArn:
+    Description: IAM role used by Fargate to pull images and write logs.
+    Value: !GetAtt ExecutionRole.Arn
+  ApiLogGroupName:
+    Description: CloudWatch Logs group for the API container.
+    Value: !Ref ApiLogGroup
+  WebLogGroupName:
+    Description: CloudWatch Logs group for the web container.
+    Value: !Ref WebLogGroup
+  JobLogGroupName:
+    Description: CloudWatch Logs group for the job container.
+    Value: !Ref JobLogGroup
   ServiceName:
     Condition: ServicesDirect
     Description: API service. Its public address changes when the task is replaced.
