@@ -45,6 +45,10 @@ Metadata:
           - AvailabilityZoneA
           - AvailabilityZoneB
       - Label:
+          default: Encryption
+        Parameters:
+          - KmsKeyArn
+      - Label:
           default: Sign-in (OIDC)
         Parameters:
           - OidcProviderName
@@ -265,6 +269,19 @@ Parameters:
     Default: ""
     AllowedPattern: "^$|^(s3|https)://[^\\s\"\\\\]+$"
     Description: Snapshot restored into an empty database at first boot. The task role must read an s3:// object.
+  KmsKeyArn:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^arn:[a-z0-9-]+:kms:[a-z0-9-]+:[0-9]{12}:((key|alias)/[a-zA-Z0-9/_-]+)$"
+    Description: >
+      Optional customer-managed KMS key ARN for encryption at rest on S3, RDS,
+      ECR, CloudWatch Logs, Secrets Manager, SQS, and SecureStrings the task
+      writes to SSM (FATHOM_KMS_KEY_ID). Empty keeps today's AWS-managed keys.
+      Set when creating a new stack. Changing RDS or ECR encryption on an
+      existing stack replaces those resources. S3, SQS, log groups, and the
+      proxy secret update in place. The key policy must allow the statements in
+      README. Create the database password and OIDC secret with this key before
+      the first deploy when it is set.
 
 Rules:
   LoadBalancerNeedsCertificate:
@@ -340,6 +357,7 @@ Conditions:
   NatOn: !Equals [!Ref EnableNatGateway, "true"]
   ProxyOn: !Equals [!Ref EnableRdsProxy, "true"]
   QueueOn: !Equals [!Ref EnableQueue, "true"]
+  HasKmsKey: !Not [!Equals [!Ref KmsKeyArn, ""]]
   DirectDatabase: !Not [!Condition ProxyOn]
   JobDirectDatabase: !And
     - !Condition JobEnabled
@@ -657,10 +675,16 @@ Resources:
       OwnershipControls:
         Rules:
           - ObjectOwnership: BucketOwnerEnforced
-      BucketEncryption:
-        ServerSideEncryptionConfiguration:
-          - ServerSideEncryptionByDefault:
-              SSEAlgorithm: AES256
+      BucketEncryption: !If
+        - HasKmsKey
+        - ServerSideEncryptionConfiguration:
+            - ServerSideEncryptionByDefault:
+                SSEAlgorithm: aws:kms
+                KMSMasterKeyID: !Ref KmsKeyArn
+              BucketKeyEnabled: true
+        - ServerSideEncryptionConfiguration:
+            - ServerSideEncryptionByDefault:
+                SSEAlgorithm: AES256
       VersioningConfiguration:
         Status: Enabled
       LifecycleConfiguration:
@@ -682,8 +706,11 @@ Resources:
       ImageTagMutability: MUTABLE
       ImageScanningConfiguration:
         ScanOnPush: true
-      EncryptionConfiguration:
-        EncryptionType: AES256
+      EncryptionConfiguration: !If
+        - HasKmsKey
+        - EncryptionType: KMS
+          KmsKey: !Ref KmsKeyArn
+        - EncryptionType: AES256
       LifecyclePolicy:
         LifecyclePolicyText: |
           {
@@ -710,8 +737,11 @@ Resources:
       ImageTagMutability: MUTABLE
       ImageScanningConfiguration:
         ScanOnPush: true
-      EncryptionConfiguration:
-        EncryptionType: AES256
+      EncryptionConfiguration: !If
+        - HasKmsKey
+        - EncryptionType: KMS
+          KmsKey: !Ref KmsKeyArn
+        - EncryptionType: AES256
       LifecyclePolicy:
         LifecyclePolicyText: |
           {
@@ -797,6 +827,7 @@ Resources:
       MaxAllocatedStorage: !Ref DatabaseMaxAllocatedStorage
       StorageType: gp3
       StorageEncrypted: true
+      KmsKeyId: !If [HasKmsKey, !Ref KmsKeyArn, !Ref AWS::NoValue]
       MultiAZ: false
       PubliclyAccessible: false
       BackupRetentionPeriod: 7
@@ -813,6 +844,7 @@ Resources:
     Type: AWS::SecretsManager::Secret
     Properties:
       Name: !Sub fathom/${AWS::StackName}/database
+      KmsKeyId: !If [HasKmsKey, !Ref KmsKeyArn, !Ref AWS::NoValue]
       SecretString: !Sub
         - '{"username":"${User}","password":"{{resolve:ssm-secure:/fathom/${AWS::StackName}/database/password:${Version}}}"}'
         - User: !Ref DatabaseUsername
@@ -837,12 +869,19 @@ Resources:
               - Effect: Allow
                 Action: secretsmanager:GetSecretValue
                 Resource: !Ref ProxySecret
-              - Effect: Allow
-                Action: kms:Decrypt
-                Resource: "*"
-                Condition:
-                  StringEquals:
-                    kms:ViaService: !Sub secretsmanager.${AWS::Region}.amazonaws.com
+              - !If
+                - HasKmsKey
+                - Effect: Allow
+                  Action:
+                    - kms:Decrypt
+                    - kms:GenerateDataKey
+                  Resource: !Ref KmsKeyArn
+                - Effect: Allow
+                  Action: kms:Decrypt
+                  Resource: "*"
+                  Condition:
+                    StringEquals:
+                      kms:ViaService: !Sub secretsmanager.${AWS::Region}.amazonaws.com
 
   ProxySecurityGroup:
     Condition: ProxyOn
@@ -961,18 +1000,21 @@ Resources:
     Properties:
       LogGroupName: !Sub /fathom/${AWS::StackName}/api
       RetentionInDays: 30
+      KmsKeyId: !If [HasKmsKey, !Ref KmsKeyArn, !Ref AWS::NoValue]
 
   WebLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
       LogGroupName: !Sub /fathom/${AWS::StackName}/web
       RetentionInDays: 30
+      KmsKeyId: !If [HasKmsKey, !Ref KmsKeyArn, !Ref AWS::NoValue]
 
   JobLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
       LogGroupName: !Sub /fathom/${AWS::StackName}/jobs
       RetentionInDays: 30
+      KmsKeyId: !If [HasKmsKey, !Ref KmsKeyArn, !Ref AWS::NoValue]
 
   ExecutionRole:
     Type: AWS::IAM::Role
@@ -1019,12 +1061,20 @@ Resources:
                   Action: ssm:GetParameters
                   Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${OidcClientSecretParameter}
                 - !Ref AWS::NoValue
-              - Effect: Allow
-                Action: kms:Decrypt
-                Resource: "*"
-                Condition:
-                  StringEquals:
-                    kms:ViaService: !Sub ssm.${AWS::Region}.amazonaws.com
+              - !If
+                - HasKmsKey
+                - Effect: Allow
+                  Action:
+                    - kms:Decrypt
+                    - kms:Encrypt
+                    - kms:GenerateDataKey
+                  Resource: !Ref KmsKeyArn
+                - Effect: Allow
+                  Action: kms:Decrypt
+                  Resource: "*"
+                  Condition:
+                    StringEquals:
+                      kms:ViaService: !Sub ssm.${AWS::Region}.amazonaws.com
 
   TaskRole:
     Type: AWS::IAM::Role
@@ -1071,14 +1121,22 @@ Resources:
                   - ssm:PutParameter
                   - ssm:DeleteParameter
                 Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/fathom/${AWS::StackName}/harness/integrations/*
-              - Effect: Allow
-                Action:
-                  - kms:Decrypt
-                  - kms:Encrypt
-                Resource: "*"
-                Condition:
-                  StringEquals:
-                    kms:ViaService: !Sub ssm.${AWS::Region}.amazonaws.com
+              - !If
+                - HasKmsKey
+                - Effect: Allow
+                  Action:
+                    - kms:Decrypt
+                    - kms:Encrypt
+                    - kms:GenerateDataKey
+                  Resource: !Ref KmsKeyArn
+                - Effect: Allow
+                  Action:
+                    - kms:Decrypt
+                    - kms:Encrypt
+                  Resource: "*"
+                  Condition:
+                    StringEquals:
+                      kms:ViaService: !Sub ssm.${AWS::Region}.amazonaws.com
 
   MailPolicy:
     Condition: HasDomain
@@ -1102,6 +1160,7 @@ Resources:
     Properties:
       QueueName: !Sub ${RepositoryPrefix}-jobs-dlq
       MessageRetentionPeriod: 1209600
+      KmsMasterKeyId: !If [HasKmsKey, !Ref KmsKeyArn, !Ref AWS::NoValue]
 
   JobQueue:
     Condition: QueueOn
@@ -1111,6 +1170,7 @@ Resources:
       VisibilityTimeout: 7200
       ReceiveMessageWaitTimeSeconds: 20
       MessageRetentionPeriod: 1209600
+      KmsMasterKeyId: !If [HasKmsKey, !Ref KmsKeyArn, !Ref AWS::NoValue]
       RedrivePolicy:
         deadLetterTargetArn: !GetAtt JobDeadLetterQueue.Arn
         maxReceiveCount: 5
@@ -1220,6 +1280,11 @@ Resources:
               - Name: FATHOM_SEED_BUNDLE_URI
                 Value: !Ref SeedBundleUri
               - !Ref AWS::NoValue
+            - !If
+              - HasKmsKey
+              - Name: FATHOM_KMS_KEY_ID
+                Value: !Ref KmsKeyArn
+              - !Ref AWS::NoValue
           Secrets:
             - Name: FATHOM_DATABASE_PASSWORD
               ValueFrom: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/fathom/${AWS::StackName}/database/password:${DatabasePasswordVersion}
@@ -1300,6 +1365,11 @@ Resources:
               Value: !Ref PublicUrl
             - Name: FATHOM_QUEUE_URL
               Value: !If [QueueOn, !Ref JobQueue, ""]
+            - !If
+              - HasKmsKey
+              - Name: FATHOM_KMS_KEY_ID
+                Value: !Ref KmsKeyArn
+              - !Ref AWS::NoValue
           Secrets:
             - Name: FATHOM_DATABASE_PASSWORD
               ValueFrom: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/fathom/${AWS::StackName}/database/password:${DatabasePasswordVersion}

@@ -164,6 +164,69 @@ Pass a bucket you can write to; `deploy` uploads the template to S3 because the 
 
 The password cannot contain a slash, an at-sign, a quote, or a space. The stack name `fathom` is the path on the log groups and the SSM prefix. After rotating the password, deploy again with `DatabasePasswordVersion` set to the new SSM version so the database picks it up.
 
+### Optional customer-managed KMS key (`KmsKeyArn`)
+
+The template parameter `KmsKeyArn` is empty by default and keeps today's AWS-managed encryption. Set it only when creating a new stack. It applies one customer-managed key to the evidence bucket (SSE-KMS with bucket keys), RDS, both ECR repositories, CloudWatch log groups, the RDS Proxy secret, SQS queues, and SecureStrings the task writes under the harness prefix (`FATHOM_KMS_KEY_ID`).
+
+Changing `KmsKeyArn` on an existing stack replaces the RDS instance and both ECR repositories. S3 default encryption, SQS, log groups, and the proxy secret update in place. There is no migration guide.
+
+Create the database password and any OIDC client secret with the same key before the first deploy when `KmsKeyArn` is set. Mixed keys (aws/ssm for an existing parameter and a CMK on the task role) prevent task startup.
+
+The key lives outside the stack. Its key policy must allow AWS to use the key on your behalf. Replace `REGION`, `ACCOUNT_ID`, and the execution role ARN after the stack exists (or use the account root principal and scope use through IAM only). Example statements:
+
+```json
+[
+  {
+    "Sid": "AllowKeyAdministration",
+    "Effect": "Allow",
+    "Principal": { "AWS": "arn:aws:iam::ACCOUNT_ID:root" },
+    "Action": "kms:*",
+    "Resource": "*"
+  },
+  {
+    "Sid": "AllowCloudWatchLogs",
+    "Effect": "Allow",
+    "Principal": { "Service": "logs.REGION.amazonaws.com" },
+    "Action": [
+      "kms:Encrypt",
+      "kms:Decrypt",
+      "kms:ReEncrypt*",
+      "kms:GenerateDataKey*",
+      "kms:CreateGrant",
+      "kms:DescribeKey"
+    ],
+    "Resource": "*",
+    "Condition": {
+      "ArnLike": {
+        "kms:EncryptionContext:aws:logs:arn": "arn:aws:logs:REGION:ACCOUNT_ID:log-group:*"
+      }
+    }
+  },
+  {
+    "Sid": "AllowEcsExecutionRole",
+    "Effect": "Allow",
+    "Principal": { "AWS": "arn:aws:iam::ACCOUNT_ID:role/STACK_NAME-ExecutionRole-XXXX" },
+    "Action": ["kms:Decrypt", "kms:Encrypt", "kms:GenerateDataKey"],
+    "Resource": "*"
+  },
+  {
+    "Sid": "AllowRds",
+    "Effect": "Allow",
+    "Principal": { "Service": "rds.amazonaws.com" },
+    "Action": [
+      "kms:Encrypt",
+      "kms:Decrypt",
+      "kms:CreateGrant",
+      "kms:GenerateDataKey*",
+      "kms:DescribeKey"
+    ],
+    "Resource": "*"
+  }
+]
+```
+
+S3, SQS, Secrets Manager, and ECR reach the key through the task and execution IAM policies when `KmsKeyArn` is set. The execution role name includes a CloudFormation suffix; read it from the stack resources tab or `aws cloudformation describe-stack-resources`.
+
 ## Standard Library & CLI Toolchain
 
 Catalog import, strict YAML 1.2 linting/formatting, bundle packing, and OSCAL 1.2.3 rendering are provided by [`adversitydotdev/ogrl-rs`](https://github.com/adversitydotdev/ogrl-rs) (consumed in-process via the `ogrl-rs` Python wheel and available as the standalone `ogrl` CLI).
