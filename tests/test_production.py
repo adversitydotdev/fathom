@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from fathom import container, telemetry
 from fathom.access import ActorKind, Principal, Role
 from fathom.adapters.queue import MemoryJobQueue
-from fathom.adapters.secrets import EnvSecrets, SsmSecrets
+from fathom.adapters.secrets import EnvSecrets, SsmSecrets, SsmVault
 from fathom.api.app import create_app
 from fathom.main import (
     build_from_env,
@@ -50,6 +50,25 @@ def test_cloudformation_database_env_components_and_bind():
     c = build_from_env(env)
     assert isinstance(c.store, PostgresStore)
     assert c.store.engine.url.host == "fathom-db.internal"
+
+
+def test_ssm_vault_reads_model_api_key():
+    class FakeSsm:
+        def __init__(self) -> None:
+            self.calls: list[str] = []
+
+        def get_parameter(self, Name: str, WithDecryption: bool = True) -> dict:  # noqa: N803
+            assert WithDecryption is True
+            self.calls.append(Name)
+            if Name == "/fathom/prod/model/api-key":
+                return {"Parameter": {"Value": "sk-test"}}
+            raise KeyError(Name)
+
+    fake = FakeSsm()
+    vault = SsmVault("/fathom/prod", client=fake)
+    assert vault.get_model_api_key() == "sk-test"
+    assert vault.get_parameter("model/api-key") == "sk-test"
+    assert "/fathom/prod/model/api-key" in fake.calls
 
 
 def test_ssm_secrets_reads_harness_prefix_with_env_fallback():

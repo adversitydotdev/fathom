@@ -1,9 +1,11 @@
 """The `fathom` process: token authentication and configuration from the environment."""
 
 import json
+import logging
 
 from fastapi.testclient import TestClient
 
+from fathom.adapters.secrets import SsmVault
 from fathom.api.app import create_app
 from fathom.main import build_from_env
 
@@ -11,6 +13,34 @@ TOKENS = {
     "fathom_pat_admin": {"actor_id": "party--com.acme.admin", "roles": ["administrator"]},
     "fathom_pat_bot": {"actor_id": "party--com.acme.bot", "roles": ["agent"], "kind": "agent"},
 }
+
+
+def test_build_from_env_reads_model_key_from_ssm(monkeypatch, caplog):
+    class FakeSsm:
+        def get_parameter(self, Name: str, WithDecryption: bool = True) -> dict:  # noqa: N803
+            del WithDecryption
+            if Name == "/fathom/stack/model/api-key":
+                return {"Parameter": {"Value": "sk-ant-ssm"}}
+            raise KeyError(Name)
+
+    real_vault = SsmVault
+
+    def vault_with_fake(prefix: str, *, client=None, region=None) -> SsmVault:
+        return real_vault(prefix, client=client or FakeSsm(), region=region)
+
+    monkeypatch.setattr("fathom.main.SsmVault", vault_with_fake)
+    with caplog.at_level(logging.INFO):
+        c = build_from_env({"FATHOM_SSM_PREFIX": "/fathom/stack"})
+    assert c.agent_config.enabled
+    assert c.agent_config.anthropic_api_key == "sk-ant-ssm"
+    assert "AI assistant is disabled" not in caplog.text
+
+
+def test_build_from_env_logs_when_agent_disabled(caplog):
+    with caplog.at_level(logging.INFO):
+        c = build_from_env({})
+    assert not c.agent_config.enabled
+    assert "AI assistant is disabled" in caplog.text
 
 
 def test_tokens_from_the_environment():

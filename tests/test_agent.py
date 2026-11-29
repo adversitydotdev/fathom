@@ -12,6 +12,7 @@ from pydantic_ai.models.function import AgentInfo, DeltaToolCall, FunctionModel
 
 from fathom import container
 from fathom.access import ActorKind, Principal, Role
+from fathom.adapters.secrets import SsmVault
 from fathom.agent import AgentConfig, agent_principal, draft_gap_remediation
 from fathom.api.app import create_app
 from fathom.errors import Forbidden
@@ -173,6 +174,24 @@ def test_agent_config_env_detection():
     empty = AgentConfig.from_env({})
     assert not empty.enabled
     assert empty.hint
+
+    class FakeSsm:
+        def get_parameter(self, Name: str, WithDecryption: bool = True) -> dict:  # noqa: N803
+            del WithDecryption
+            if Name == "/fathom/prod/model/api-key":
+                return {"Parameter": {"Value": "sk-ant-from-ssm"}}
+            raise KeyError(Name)
+
+    from_ssm = AgentConfig.from_env({}, vault=SsmVault("/fathom/prod", client=FakeSsm()))
+    assert from_ssm.enabled
+    assert from_ssm.provider == "anthropic"
+    assert from_ssm.anthropic_api_key == "sk-ant-from-ssm"
+
+    env_wins = AgentConfig.from_env(
+        {"ANTHROPIC_API_KEY": "sk-ant-env"},
+        vault=SsmVault("/fathom/prod", client=FakeSsm()),
+    )
+    assert env_wins.anthropic_api_key == "sk-ant-env"
 
     anth = AgentConfig.from_env({"ANTHROPIC_API_KEY": "sk-ant-test"})
     assert anth.enabled
