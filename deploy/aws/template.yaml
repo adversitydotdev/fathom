@@ -1319,7 +1319,7 @@ Resources:
                 Action:
                   - ssm:GetParameter
                   - ssm:GetParameters
-                Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/fathom/${AWS::StackName}/database/password
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/fathom/${AWS::StackName}/database/password
               - !If
                 - OidcOn
                 - Effect: Allow
@@ -1373,7 +1373,7 @@ Resources:
                   Action: s3:GetObject
                   Resource: !Join
                     - ""
-                    - - "arn:aws:s3:::"
+                    - - !Sub "arn:${AWS::Partition}:s3:::"
                       - !Select [1, !Split ["s3://", !Ref LibraryUri]]
                 - !Ref AWS::NoValue
               - Effect: Allow
@@ -1381,7 +1381,7 @@ Resources:
                   - ssm:GetParameter
                   - ssm:GetParameters
                   - ssm:GetParametersByPath
-                Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/fathom/${AWS::StackName}/*
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/fathom/${AWS::StackName}/*
               # aws_role connections (RFC 0005 section 5): tagged roles only.
               - Effect: Allow
                 Action: sts:AssumeRole
@@ -1394,7 +1394,7 @@ Resources:
                 Action:
                   - ssm:PutParameter
                   - ssm:DeleteParameter
-                Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/fathom/${AWS::StackName}/harness/integrations/*
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/fathom/${AWS::StackName}/harness/integrations/*
               - !If
                 - HasKmsKey
                 - Effect: Allow
@@ -1426,7 +1426,7 @@ Resources:
             Action:
               - ses:SendEmail
               - ses:SendRawEmail
-            Resource: !Sub arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/${DomainName}
+            Resource: !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${DomainName}
 
   JobDeadLetterQueue:
     Condition: QueueOn
@@ -1581,7 +1581,7 @@ Resources:
               - !Ref AWS::NoValue
           Secrets:
             - Name: FATHOM_DATABASE_PASSWORD
-              ValueFrom: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/fathom/${AWS::StackName}/database/password:${DatabasePasswordVersion}
+              ValueFrom: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/fathom/${AWS::StackName}/database/password:${DatabasePasswordVersion}
             - !If
               - OidcOn
               - Name: FATHOM_OIDC_CLIENT_SECRET
@@ -1681,7 +1681,7 @@ Resources:
               - !Ref AWS::NoValue
           Secrets:
             - Name: FATHOM_DATABASE_PASSWORD
-              ValueFrom: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/fathom/${AWS::StackName}/database/password:${DatabasePasswordVersion}
+              ValueFrom: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/fathom/${AWS::StackName}/database/password:${DatabasePasswordVersion}
           LogConfiguration:
             LogDriver: awslogs
             Options:
