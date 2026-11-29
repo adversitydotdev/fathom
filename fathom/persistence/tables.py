@@ -132,6 +132,18 @@ auth_tokens = Table(
     Index("auth_tokens_actor", "actor_id"),
 )
 
+oidc_pending_auth = Table(
+    "oidc_pending_auth",
+    metadata,
+    Column("state", Text, primary_key=True),
+    Column("provider", Text, nullable=False),
+    Column("code_verifier", Text, nullable=False),
+    Column("nonce", Text, nullable=False),
+    Column("redirect_to", Text, nullable=False),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+    Index("oidc_pending_auth_expires", "expires_at"),
+)
+
 # --- Integrations (RFC 0005): connections and snapshot rows. Not RFC 0001 objects. ---
 
 connections = Table(

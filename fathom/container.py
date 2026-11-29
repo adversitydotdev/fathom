@@ -19,7 +19,7 @@ from fathom.adapters.secrets import EnvSecrets, MemoryVault
 from fathom.adapters.sts import StsRoleAssumer
 from fathom.agent.config import AgentConfig
 from fathom.auth import Authenticator
-from fathom.auth.oidc import IdentityProvider
+from fathom.auth.oidc import IdentityProvider, OidcStateStore, PostgresOidcStateStore
 from fathom.auth.store import AuthStore, MemoryAuthStore
 from fathom.features import Feature, FeatureEvaluator, StaticFeatures
 from fathom.importer import OGRLBundleImporter, OscalComponentImporter
@@ -122,6 +122,7 @@ def build(
     harness_user: str | None = None,
     allowed_origins: tuple[str, ...] = (),
     agent_config: AgentConfig | None = None,
+    oidc_state_store: OidcStateStore | PostgresOidcStateStore | None = None,
     clock: Callable[[], datetime] = now,
     version: str = "0.1.0",
 ) -> Container:
@@ -177,6 +178,7 @@ def build(
         bootstrap_admin_emails=bootstrap_admin_emails,
         allow_token_minting=allow_token_minting,
         clock=clock,
+        oidc_state_store=oidc_state_store,
     )
     return Container(
         version=version,

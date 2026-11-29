@@ -86,6 +86,8 @@ class AuthStore(SessionStore, TokenStore, Memberships, Protocol):
 
     async def revoke_token(self, token_id: str, *, actor_id: str | None = None) -> bool: ...
 
+    async def any_administrator(self) -> bool: ...
+
 
 def _new_secret() -> str:
     return secrets.token_urlsafe(32)
@@ -115,6 +117,9 @@ class MemoryAuthStore:
     async def lookup_oidc(self, issuer: str, subject: str) -> IdentityRecord | None:
         actor_id = self._oidc.get((issuer, subject))
         return self._identities.get(actor_id) if actor_id else None
+
+    async def any_administrator(self) -> bool:
+        return any(Role.ADMINISTRATOR in rec.roles for rec in self._identities.values())
 
     async def upsert_identity(
         self,
@@ -255,6 +260,17 @@ class PostgresAuthStore:
                 )
             ).first()
         return self._identity(row) if row is not None else None
+
+    async def any_administrator(self) -> bool:
+        async with self._engine.connect() as conn:
+            row = (
+                await conn.execute(
+                    select(auth_identities.c.actor_id)
+                    .where(auth_identities.c.roles.contains([Role.ADMINISTRATOR.value]))
+                    .limit(1)
+                )
+            ).first()
+        return row is not None
 
     async def upsert_identity(
         self,

@@ -258,7 +258,7 @@ Parameters:
     Type: String
     Default: ""
     AllowedPattern: "^[^\\s\"\\\\]*$"
-    Description: Comma-separated emails (no spaces) that become administrators on first OIDC login. Others start as viewers.
+    Description: Comma-separated emails (no spaces) that become administrators on first OIDC login. Others start as viewers. Without this, every OIDC user is a viewer and nobody can grant admin.
   DisableApiTokenMinting:
     Type: String
     Default: "false"

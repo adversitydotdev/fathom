@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from fathom.access import ActorKind, Authorizer, Permission, Principal, Role, require
 from fathom.auth.authenticator import digest
-from fathom.auth.oidc import IdentityProvider, OidcStateStore
+from fathom.auth.oidc import IdentityProvider, OidcStateStore, PostgresOidcStateStore
 from fathom.auth.store import DEFAULT_SESSION_TTL, AuthStore, TokenRecord
 from fathom.errors import Forbidden, Invalid, NotFound
 from fathom.kernel import ids
@@ -54,6 +54,7 @@ class AuthService:
         session_ttl: timedelta = DEFAULT_SESSION_TTL,
         allow_token_minting: bool = True,
         clock: Callable[[], datetime] = now,
+        oidc_state_store: OidcStateStore | PostgresOidcStateStore | None = None,
     ) -> None:
         self._store = store
         self._auth = auth_store
@@ -64,7 +65,7 @@ class AuthService:
         self._session_ttl = session_ttl
         self._allow_token_minting = allow_token_minting
         self._clock = clock
-        self._states = OidcStateStore(clock=clock)
+        self._states = oidc_state_store or OidcStateStore(clock=clock)
 
     def _provider(self, name: str) -> IdentityProvider:
         provider = self._providers.get(name)
@@ -80,14 +81,14 @@ class AuthService:
 
     async def begin_oidc(self, provider_name: str, redirect_to: str | None = None) -> str:
         provider = self._provider(provider_name)
-        state, pending = self._states.issue(provider_name, self._safe_redirect(redirect_to))
+        state, pending = await self._states.issue(provider_name, self._safe_redirect(redirect_to))
         return await provider.authorization_url(state, pending.nonce, pending.code_verifier)
 
     async def finish_oidc(
         self, provider_name: str, code: str, state: str
     ) -> tuple[str, datetime, str]:
         provider = self._provider(provider_name)
-        pending = self._states.consume(state, provider_name)
+        pending = await self._states.consume(state, provider_name)
         verified = await provider.exchange(code, pending.code_verifier, pending.nonce)
 
         existing = await self._auth.lookup_oidc(verified.issuer, verified.subject)
