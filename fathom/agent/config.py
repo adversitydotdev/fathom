@@ -9,6 +9,9 @@ OpenRouter, Ollama, LiteLLM, vLLM) via environment variables:
 - `OPENAI_API_KEY`: enables OpenAI (defaults to `openai:gpt-4o`).
 - `FATHOM_AI_BASE_URL` / `FATHOM_AI_API_KEY`: custom OpenAI-compatible endpoint/key.
 - `FATHOM_AI_ACTOR_ID`: party ID stamped onto agent drafts (`party--fathom-agent`).
+
+When `FATHOM_SSM_PREFIX` is set, `model/api-key` under that prefix is read through
+`SsmVault` after these environment variables (RFC 0003 section 2).
 """
 
 from __future__ import annotations
@@ -19,6 +22,7 @@ from dataclasses import dataclass
 
 from pydantic_ai.models import Model
 
+from fathom.adapters.secrets import SsmVault
 from fathom.agent.deps import DEFAULT_AGENT_ID
 
 DEFAULT_ANTHROPIC_MODEL = "anthropic:claude-sonnet-4-5"
@@ -35,7 +39,9 @@ class AgentConfig:
     model_override: Model | None = None
 
     @classmethod
-    def from_env(cls, env: Mapping[str, str] | None = None) -> AgentConfig:
+    def from_env(
+        cls, env: Mapping[str, str] | None = None, *, vault: SsmVault | None = None
+    ) -> AgentConfig:
         src = os.environ if env is None else env
         explicit = (src.get("FATHOM_AI_MODEL") or "").strip() or None
         generic_key = (src.get("FATHOM_AI_API_KEY") or "").strip() or None
@@ -43,6 +49,11 @@ class AgentConfig:
         openai_key = (src.get("OPENAI_API_KEY") or "").strip() or None
         base_url = (src.get("FATHOM_AI_BASE_URL") or "").strip() or None
         actor_id = (src.get("FATHOM_AI_ACTOR_ID") or "").strip() or DEFAULT_AGENT_ID
+
+        if vault is not None and not generic_key and not anthropic_key and not openai_key:
+            from_ssm = (vault.get_model_api_key() or "").strip() or None
+            if from_ssm:
+                generic_key = from_ssm
 
         model_name = explicit
         if model_name is None:

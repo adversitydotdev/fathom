@@ -39,7 +39,9 @@ FATHOM_PUBLIC_URL        The deployment's stable origin, such as https://grc.acm
                          connections need it for /v1/oauth/callback (RFC 0005 section 5).
 FATHOM_SNAPSHOT_REUSE    Seconds a snapshot may be reused before a run collects again. Default 3600.
 FATHOM_QUEUE_URL         Optional SQS queue URL for job worker wakeups.
-FATHOM_SSM_PREFIX        AWS SSM Parameter Store prefix (e.g. `/fathom/fathom`) for harness secrets.
+FATHOM_SSM_PREFIX        AWS SSM Parameter Store prefix (e.g. `/fathom/fathom`): harness secrets,
+                         optional `model/api-key`, and integration connection secrets
+                         (RFC 0003 section 2).
 FATHOM_HARNESS_USER      Operating-system user the shell runner switches to.
 FATHOM_HARNESS_<NAME>    The value of `run.env` name <NAME> for the harness.
 FATHOM_INTEGRATIONS_DIR  Directory of unpacked integration packages (RFC 0005). Local tier:
@@ -315,8 +317,18 @@ def build_from_env(environ: dict[str, str] | None = None) -> container.Container
         export=ExportSettings(remote=env.get("FATHOM_EXPORT_REMOTE") or None),
         harness_user=env.get("FATHOM_HARNESS_USER") or None,
         allowed_origins=allowed_origins,
-        agent_config=AgentConfig.from_env(env),
+        agent_config=_agent_config_from_env(env, vault if ssm_prefix else None),
     )
+
+
+def _agent_config_from_env(env: Mapping[str, str], vault: SsmVault | None) -> AgentConfig:
+    config = AgentConfig.from_env(env, vault=vault)
+    if not config.enabled:
+        log.info(
+            "AI assistant is disabled: %s",
+            config.hint or "no model API key is configured",
+        )
+    return config
 
 
 async def export_schedule(c: container.Container, interval: float) -> None:

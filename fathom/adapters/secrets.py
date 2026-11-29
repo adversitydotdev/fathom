@@ -125,8 +125,13 @@ class FileVault:
             self._write(values)
 
 
+MODEL_API_KEY_PARAMETER = "model/api-key"
+
+
 class SsmVault:
-    """A `SecretVault` over SSM SecureString parameters under `{prefix}/harness/`."""
+    """SSM under `FATHOM_SSM_PREFIX`: integration secrets in `{prefix}/harness/`,
+    configuration values such as `model/api-key` at `{prefix}/model/api-key` (RFC 0003 section 2).
+    """
 
     def __init__(self, prefix: str, *, client: Any | None = None, region: str | None = None):
         self._prefix = prefix.rstrip("/")
@@ -139,6 +144,19 @@ class SsmVault:
 
             self._client = boto3.client("ssm", region_name=self._region)
         return self._client
+
+    def get_parameter(self, suffix: str) -> str | None:
+        """Read `{prefix}/{suffix}` from SSM (for example `model/api-key`)."""
+        param_name = f"{self._prefix}/{suffix.lstrip('/')}"
+        try:
+            response = self._ssm().get_parameter(Name=param_name, WithDecryption=True)
+            return response["Parameter"]["Value"]
+        except Exception:
+            log.debug("SSM parameter %s not found or unreadable", param_name)
+            return None
+
+    def get_model_api_key(self) -> str | None:
+        return self.get_parameter(MODEL_API_KEY_PARAMETER)
 
     def _name(self, name: str) -> str:
         return f"{self._prefix}/harness/{name}"
