@@ -66,6 +66,23 @@ def install(api: Api, tmp_path: Path, content: bytes, **body) -> dict:
     return api.post("/integrations", {"url": str(path), **body}, expect=202)
 
 
+def test_template_rule_with_split_is_refused_at_load(api, tmp_path):
+    def bad_assert(manifest):
+        manifest["templates"][0]["test"]["run"]["assert"] = 'split(item.status, "")'
+
+    job = install(api, tmp_path, build(tmp_path, "0.1.1", bad_assert))
+    assert job["error"]["type"] == "urn:fathom:problem:bad-package"
+    detail = job["error"]["detail"]
+    assert ID in detail
+    assert "mfa-enforcement" in detail
+    assert "unsupported function split" in detail
+
+
+def test_template_rule_valid_expressions_load(api, tmp_path):
+    job = install(api, tmp_path, build(tmp_path, "0.1.2"))
+    assert job["status"] == "succeeded", job
+
+
 def test_install_from_a_url_and_list_versions(api, tmp_path):
     content = build(tmp_path, "0.1.0")
     job = install(api, tmp_path, content, digest=hashlib.sha256(content).hexdigest())

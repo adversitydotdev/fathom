@@ -166,6 +166,9 @@ def test_invalid_blocks():
     found = violations({"runner": "rule", "source": USERS, "aggregate": "item.a"})
     assert "aggregate may use" in found["/run/aggregate"]
 
+    found = violations({"runner": "rule", "source": USERS, "assert": 'split(item.id, "@") != ""'})
+    assert "unsupported function split" in found["/run/assert"]
+
     found = violations(
         {"runner": "integration", "check": "a.b/c@1", "sources": ["x.y/d@1", "x.y/d@1"]}
     )
