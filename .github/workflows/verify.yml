@@ -16,6 +16,25 @@ permissions:
   contents: read
 
 jobs:
+  template:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install cfn-lint
+      - run: cfn-lint deploy/aws/template.yaml
+      - name: Template size
+        run: |
+          size=$(wc -c < deploy/aws/template.yaml)
+          echo "deploy/aws/template.yaml: ${size} bytes"
+          echo "### CloudFormation template: ${size} bytes" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$size" -gt 460800 ]; then
+            echo "Template exceeds 460800 bytes (90% of the 1 MB S3-staged limit)"
+            exit 1
+          fi
+
   python:
     runs-on: ubuntu-latest
     steps:
