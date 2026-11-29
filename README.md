@@ -145,6 +145,7 @@ That account is [deploy/aws/template.yaml](deploy/aws/template.yaml). The first 
 | `EnableNatGateway` | $36.50 before any data: the gateway at $0.045 per hour ($32.85) and its public IPv4 ($3.65). Data through it is $0.045 per GB. Each task that moves private drops its own $3.65 address. The gateway bills even while no task is running. |
 | `EnableRdsProxy` | $22.30 for a `db.t4g.micro`: $0.015 per vCPU-hour and that class has 2 vCPUs ($21.90), plus $0.40 for the Secrets Manager secret the proxy requires. It bills whether or not a task is connected. |
 | `EnableQueue` | $0 at one worker. SQS includes 1 million requests a month, and a long poll every 20 seconds stays under that. After the free tier, requests are $0.40 per million. |
+| `LogRetentionDays` at default (30) | $0 at typical volume. Longer retention keeps more log data and can raise the $0.03 per GB-month storage charge after ingestion. |
 
 `TaskSize` and `DatabaseInstanceClass` move the two lines already in the table. `medium` is the next task size, 0.5 vCPU and 2 GB.
 
