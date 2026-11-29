@@ -92,6 +92,41 @@ FUNCTIONS: dict[str, Callable[..., Any]] = {
     "days": _days,
 }
 
+# RFC 0001 section 7.6: OGRL helpers plus cel-rust's default standard library (not
+# common-expression-language's optional stdlib extensions such as split).
+ALLOWED_RULE_FUNCTIONS = frozenset(
+    {
+        *FUNCTIONS,
+        "bool",
+        "bytes",
+        "contains",
+        "double",
+        "duration",
+        "dyn",
+        "endsWith",
+        "int",
+        "matches",
+        "size",
+        "startsWith",
+        "string",
+        "timestamp",
+        "type",
+        "uint",
+    }
+)
+
+
+def _allowed_function_name(name: str) -> bool:
+    if name.startswith(("_", "!", "@")):
+        return True
+    return name in ALLOWED_RULE_FUNCTIONS
+
+
+def unsupported_functions(program: Any) -> list[str]:
+    """Function names referenced in a compiled expression that rules do not provide."""
+    return sorted(name for name in program.functions() if not _allowed_function_name(name))
+
+
 ITEM_VARIABLES = frozenset({"item", "snapshot", "params", "observed"})
 SET_VARIABLES = frozenset({"items", "snapshot", "params", "observed"})
 FIELDS: dict[str, frozenset[str]] = {
@@ -116,6 +151,9 @@ def compile_expression(name: str, source: str) -> Any:
     if unknown:
         allowed = ", ".join(sorted(FIELDS[name]))
         raise ValueError(f"unknown variable {', '.join(unknown)}; {name} may use {allowed}")
+    bad = unsupported_functions(program)
+    if bad:
+        raise ValueError(f"unsupported function {bad[0]}")
     return program
 
 

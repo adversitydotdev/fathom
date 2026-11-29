@@ -27,6 +27,7 @@ from pydantic import (
 
 from fathom.integrations.apimodel import ApiModel, OpenApiModel, SmithyModel
 from fathom.kernel import rules
+from fathom.kernel.models import Run
 
 PROTOCOL_VERSION = 1
 NAME = re.compile(r"^[a-z0-9-]+$")
@@ -257,6 +258,29 @@ class PackageError(ValueError):
     pass
 
 
+def _rule_run_expression_error(
+    package_id: str, test_id: str, field: str, expression: str, message: str
+) -> str:
+    if message.startswith("unsupported function"):
+        return f"{package_id}: {test_id}: {message} in {field} expression {expression!r}"
+    return f"{package_id}: {test_id}: {message}"
+
+
+def _validate_rule_run(package_id: str, test_id: str, run_data: dict[str, Any]) -> None:
+    try:
+        run = Run.model_validate(run_data)
+    except ValidationError as exc:
+        raise PackageError(f"{package_id}: {test_id}: {exc}") from exc
+    for pointer, message in rules.rule_errors(run):
+        field = pointer.removeprefix("/run/")
+        expression = getattr(run, "assert_" if field == "assert" else field, None)
+        if isinstance(expression, str):
+            raise PackageError(
+                _rule_run_expression_error(package_id, test_id, field, expression, message)
+            ) from None
+        raise PackageError(f"{package_id}: {test_id}: {message}") from None
+
+
 Tier = Literal["first-party", "verified", "local"]
 
 
@@ -410,6 +434,8 @@ def _load(read: Callable[[str], bytes], tier: Tier, where: str) -> Package:
                 raise PackageError(f"template {template.name}: {exc}") from exc
             if ref.integration != manifest.id:
                 raise PackageError(f"template {template.name} reads another integration: {text}")
+        if run.get("runner") == "rule":
+            _validate_rule_run(manifest.id, template.name, run)
 
     return Package(manifest, None, hashlib.sha256(raw).hexdigest(), tier, schemas)
 
