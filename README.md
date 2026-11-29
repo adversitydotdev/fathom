@@ -143,6 +143,40 @@ That account is [deploy/aws/template.yaml](deploy/aws/template.yaml). The first 
 | `EnableLoadBalancer` | $23.73 before any traffic: the balancer at $0.0225 per hour ($16.43) and a public IPv4 in each of two zones ($7.30). LCUs are $0.008 per LCU-hour on top. |
 | `WafWebAclArn` | $0 from this stack. Associates an existing regional Web ACL with the load balancer; WAF request and rule charges bill on that ACL. |
 | `EnableNatGateway` | $36.50 before any data: the gateway at $0.045 per hour ($32.85) and its public IPv4 ($3.65). Data through it is $0.045 per GB. Each task that moves private drops its own $3.65 address. The gateway bills even while no task is running. |
+
+### ALB access logs
+
+With `EnableLoadBalancer` and `EnableServices` true, set `AlbAccessLogBucket` to an existing S3 bucket in the same region. The stack does not create that bucket. ALB log delivery writes only to buckets that use SSE-S3 (`AES256`), not SSE-KMS or buckets with Object Lock that require KMS.
+
+Add a bucket policy that allows the ELB log delivery service principal before deploy. Replace `BUCKET_NAME`, optional `PREFIX` (match `AlbAccessLogPrefix`, or omit the prefix segments from the object ARN when empty), and `ACCOUNT_ID` (this account):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": {
+        "Service": "logdelivery.elasticloadbalancing.amazonaws.com"
+      },
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::BUCKET_NAME/PREFIX/AWSLogs/ACCOUNT_ID/*"
+    },
+    {
+      "Effect": "Allow",
+      "Principal": {
+        "Service": "logdelivery.elasticloadbalancing.amazonaws.com"
+      },
+      "Action": "s3:GetBucketAcl",
+      "Resource": "arn:aws:s3:::BUCKET_NAME"
+    }
+  ]
+}
+```
+
+When `PREFIX` is empty, use `arn:aws:s3:::BUCKET_NAME/AWSLogs/ACCOUNT_ID/*` for `s3:PutObject`. CloudFormation validates delivery permissions when the load balancer is created or updated; a missing policy fails the stack.
+
+`AlbDeletionProtection` is separate from `DeletionProtection` on the database. It defaults to `false`. Set it to `true` to block accidental ALB deletion. Set it back to `false` before deleting the stack.
 | `EnableRdsProxy` | $22.30 for a `db.t4g.micro`: $0.015 per vCPU-hour and that class has 2 vCPUs ($21.90), plus $0.40 for the Secrets Manager secret the proxy requires. It bills whether or not a task is connected. |
 | `EnableQueue` | $0 at one worker. SQS includes 1 million requests a month, and a long poll every 20 seconds stays under that. After the free tier, requests are $0.40 per million. |
 | `LogRetentionDays` at default (30) | $0 at typical volume. Longer retention keeps more log data and can raise the $0.03 per GB-month storage charge after ingestion. |
