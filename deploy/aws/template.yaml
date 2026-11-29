@@ -1373,7 +1373,7 @@ Resources:
                   Action: s3:GetObject
                   Resource: !Join
                     - ""
-                    - - "arn:aws:s3:::"
+                    - - !Sub "arn:${AWS::Partition}:s3:::"
                       - !Select [1, !Split ["s3://", !Ref LibraryUri]]
                 - !Ref AWS::NoValue
               - Effect: Allow
