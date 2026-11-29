@@ -54,6 +54,10 @@ Metadata:
         Parameters:
           - KmsKeyArn
       - Label:
+          default: Logging
+        Parameters:
+          - LogRetentionDays
+      - Label:
           default: Sign-in (OIDC)
         Parameters:
           - OidcProviderName
@@ -239,6 +243,36 @@ Parameters:
     Type: String
     Default: ""
     Description: Second AZ for the database subnet group and load balancer. Empty uses the region's second AZ.
+
+  LogRetentionDays:
+    Type: Number
+    Default: 30
+    AllowedValues:
+      - 1
+      - 3
+      - 5
+      - 7
+      - 14
+      - 30
+      - 60
+      - 90
+      - 120
+      - 150
+      - 180
+      - 365
+      - 400
+      - 545
+      - 731
+      - 1096
+      - 1827
+      - 2192
+      - 2557
+      - 2922
+      - 3288
+      - 3653
+    Description: >
+      Retention period in days for the api, web, and jobs CloudWatch log groups
+      this stack creates.
 
   OidcProviderName:
     Type: String
@@ -1024,21 +1058,21 @@ Resources:
     Type: AWS::Logs::LogGroup
     Properties:
       LogGroupName: !Sub /fathom/${AWS::StackName}/api
-      RetentionInDays: 30
+      RetentionInDays: !Ref LogRetentionDays
       KmsKeyId: !If [HasKmsKey, !Ref KmsKeyArn, !Ref AWS::NoValue]
 
   WebLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
       LogGroupName: !Sub /fathom/${AWS::StackName}/web
-      RetentionInDays: 30
+      RetentionInDays: !Ref LogRetentionDays
       KmsKeyId: !If [HasKmsKey, !Ref KmsKeyArn, !Ref AWS::NoValue]
 
   JobLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
       LogGroupName: !Sub /fathom/${AWS::StackName}/jobs
-      RetentionInDays: 30
+      RetentionInDays: !Ref LogRetentionDays
       KmsKeyId: !If [HasKmsKey, !Ref KmsKeyArn, !Ref AWS::NoValue]
 
   ExecutionRole:
