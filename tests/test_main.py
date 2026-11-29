@@ -167,6 +167,54 @@ def _person_client(env: dict):
     return TestClient(create_app(c))
 
 
+def test_warn_when_oidc_has_no_admin(caplog):
+    import asyncio
+    import logging
+
+    from fathom.main import warn_when_oidc_has_no_admin
+
+    oidc = json.dumps(
+        {
+            "okta": {
+                "issuer": "https://idp.example",
+                "client_id": "cid",
+                "redirect_uri": "https://grc.example/callback",
+            }
+        }
+    )
+    c = build_from_env(
+        {
+            "FATHOM_OIDC_PROVIDERS": oidc,
+            "FATHOM_BOOTSTRAP_ADMIN_EMAILS": "",
+            "FATHOM_API_TOKENS": "",
+        }
+    )
+    with caplog.at_level(logging.WARNING, logger="fathom"):
+        asyncio.run(warn_when_oidc_has_no_admin(c, {"FATHOM_BOOTSTRAP_ADMIN_EMAILS": ""}))
+    assert any("FATHOM_BOOTSTRAP_ADMIN_EMAILS" in r.message for r in caplog.records)
+
+
+def test_warn_when_oidc_skipped_if_bootstrap_emails_set(caplog):
+    import asyncio
+    import logging
+
+    from fathom.main import warn_when_oidc_has_no_admin
+
+    oidc = json.dumps(
+        {
+            "okta": {
+                "issuer": "https://idp.example",
+                "client_id": "cid",
+                "redirect_uri": "https://grc.example/callback",
+            }
+        }
+    )
+    c = build_from_env({"FATHOM_OIDC_PROVIDERS": oidc, "FATHOM_BOOTSTRAP_ADMIN_EMAILS": "ops@acme"})
+    with caplog.at_level(logging.WARNING, logger="fathom"):
+        asyncio.run(warn_when_oidc_has_no_admin(c, {"FATHOM_BOOTSTRAP_ADMIN_EMAILS": "ops@acme"}))
+    assert not any("FATHOM_BOOTSTRAP_ADMIN_EMAILS" in r.message for r in caplog.records)
+
+
 def test_token_minting_allowed_by_default_and_disabled_for_people_by_flag():
     admin = {"Authorization": "Bearer fathom_pat_admin"}
     bot = {"Authorization": "Bearer fathom_pat_bot"}

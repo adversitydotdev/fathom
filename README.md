@@ -95,7 +95,7 @@ pnpm install
 pnpm dev:mock
 ```
 
-See the [self-hosting guide](https://tools.adversity.dev/docs/self-hosting/) for environment variables, OIDC setup, Git snapshot export, and production deployment.
+See the [self-hosting guide](https://tools.adversity.dev/docs/self-hosting/) for environment variables, OIDC setup, Git snapshot export, and production deployment. Set `FATHOM_BOOTSTRAP_ADMIN_EMAILS` when using OIDC: without it, every OIDC user is a viewer and nobody can grant admin.
 
 ## Architecture & specifications
 

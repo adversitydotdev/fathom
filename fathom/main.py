@@ -13,6 +13,7 @@ FATHOM_OIDC_PROVIDERS    JSON map: {"okta": {"issuer": "...", "client_id": "..."
 FATHOM_DISABLE_API_TOKEN_MINTING  `true` makes POST /v1/auth/tokens refuse people (sign-in is
                          then IdP-only). Agents and services are unaffected. Default false.
 FATHOM_BOOTSTRAP_ADMIN_EMAILS  Comma-separated emails granted `administrator` on first OIDC login.
+                         Without this, every OIDC user is a viewer and nobody can grant admin.
 FATHOM_ALLOWED_ORIGINS   Comma-separated extra origins accepted by the cookie CSRF check.
 FATHOM_LIBRARY_REPO      A git repository for the OGRL standard library (defaults to
                          https://github.com/adversitydotdev/ogrl-library, or a local
@@ -82,7 +83,7 @@ from fathom.auth import (
     SessionAuthenticator,
 )
 from fathom.auth.authenticator import digest
-from fathom.auth.oidc import IdentityProvider, OidcProvider
+from fathom.auth.oidc import IdentityProvider, OidcProvider, PostgresOidcStateStore
 from fathom.auth.store import (
     AuthStore,
     CompositeMemberships,
@@ -209,6 +210,32 @@ def parse_bind(env: Mapping[str, str]) -> tuple[str, int]:
     return "0.0.0.0", int(env.get("PORT", "8080"))  # noqa: S104
 
 
+def env_has_static_administrator(env: Mapping[str, str]) -> bool:
+    raw = env.get("FATHOM_API_TOKENS", "")
+    if not raw:
+        return False
+    for entry in json.loads(raw).values():
+        if Role.ADMINISTRATOR.value in entry.get("roles", []):
+            return True
+    return False
+
+
+async def warn_when_oidc_has_no_admin(c: container.Container, env: Mapping[str, str]) -> None:
+    if not c.auth._providers:
+        return
+    if any(e.strip() for e in env.get("FATHOM_BOOTSTRAP_ADMIN_EMAILS", "").split(",")):
+        return
+    if env_has_static_administrator(env):
+        return
+    if await c.auth_store.any_administrator():
+        return
+    log.warning(
+        "OIDC is configured but no administrator exists and FATHOM_BOOTSTRAP_ADMIN_EMAILS is "
+        "empty; without FATHOM_BOOTSTRAP_ADMIN_EMAILS every OIDC user is a viewer and nobody "
+        "can grant admin"
+    )
+
+
 def build_from_env(environ: dict[str, str] | None = None) -> container.Container:
     env = dict(os.environ if environ is None else environ)
     repo = env.get("FATHOM_LIBRARY_REPO")
@@ -217,12 +244,14 @@ def build_from_env(environ: dict[str, str] | None = None) -> container.Container
     store: ObjectStore
     auth_store: AuthStore
     connections: ConnectionStore
+    oidc_state_store: PostgresOidcStateStore | None = None
     if database:
         pg = PostgresStore(database)
         telemetry.instrument_engine(pg.engine)
         store = pg
         auth_store = PostgresAuthStore(pg.engine)
         connections = PostgresConnections(pg.engine)
+        oidc_state_store = PostgresOidcStateStore(pg.engine)
     else:
         log.warning("FATHOM_DATABASE_URL is unset; the organization database is in memory")
         store = MemoryStore()
@@ -297,6 +326,7 @@ def build_from_env(environ: dict[str, str] | None = None) -> container.Container
         store=store,
         blobs=blobs,
         auth_store=auth_store,
+        oidc_state_store=oidc_state_store,
         oidc_providers=oidc_providers_from_env(env.get("FATHOM_OIDC_PROVIDERS", ""), env),
         allow_token_minting=env.get("FATHOM_DISABLE_API_TOKEN_MINTING", "false").lower() != "true",
         bootstrap_admin_emails=admin_emails,
@@ -419,6 +449,8 @@ def app_from_env() -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         tasks: list[asyncio.Task[None]] = []
+        if process_mode == "api":
+            await warn_when_oidc_has_no_admin(c, os.environ)
         seed_uri = os.environ.get("FATHOM_SEED_BUNDLE_URI", "")
         if seed_uri and process_mode == "api":
             try:

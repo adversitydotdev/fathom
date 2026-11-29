@@ -27,9 +27,12 @@ from urllib.parse import urlencode
 import httpx
 from joserfc import jwt
 from joserfc.jwk import KeySet
+from sqlalchemy import delete, insert
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from fathom.errors import Unauthenticated
 from fathom.kernel.timeutil import now, utc
+from fathom.persistence.tables import oidc_pending_auth
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,7 +66,7 @@ class PendingAuth:
 
 
 class OidcStateStore:
-    """Short-lived state/PKCE/nonce store for in-flight OIDC handshakes."""
+    """In-memory state/PKCE/nonce store for ephemeral runs without Postgres."""
 
     def __init__(
         self,
@@ -74,7 +77,7 @@ class OidcStateStore:
         self._ttl = ttl
         self._pending: dict[str, PendingAuth] = {}
 
-    def issue(self, provider: str, redirect_to: str = "/") -> tuple[str, PendingAuth]:
+    async def issue(self, provider: str, redirect_to: str = "/") -> tuple[str, PendingAuth]:
         state = secrets.token_urlsafe(24)
         pending = PendingAuth(
             provider=provider,
@@ -86,13 +89,86 @@ class OidcStateStore:
         self._pending[state] = pending
         return state, pending
 
-    def consume(self, state: str, provider: str) -> PendingAuth:
+    async def consume(self, state: str, provider: str) -> PendingAuth:
         pending = self._pending.pop(state, None)
         if pending is None or pending.provider != provider:
             raise Unauthenticated("OIDC state is missing or invalid")
         if pending.expires_at <= utc(self._clock()):
             raise Unauthenticated("OIDC login timed out; try again")
         return pending
+
+
+class PostgresOidcStateStore:
+    """Postgres-backed OIDC handshake state, safe across API tasks and restarts (until TTL)."""
+
+    def __init__(
+        self,
+        engine: AsyncEngine,
+        clock: Callable[[], datetime] = now,
+        ttl: timedelta = timedelta(minutes=10),
+    ) -> None:
+        self._engine = engine
+        self._clock = clock
+        self._ttl = ttl
+
+    async def _sweep_expired(self, conn: object) -> None:
+        stamp = utc(self._clock())
+        await conn.execute(  # type: ignore[attr-defined]
+            delete(oidc_pending_auth).where(oidc_pending_auth.c.expires_at <= stamp)
+        )
+
+    async def issue(self, provider: str, redirect_to: str = "/") -> tuple[str, PendingAuth]:
+        state = secrets.token_urlsafe(24)
+        pending = PendingAuth(
+            provider=provider,
+            code_verifier=secrets.token_urlsafe(48),
+            nonce=secrets.token_urlsafe(24),
+            redirect_to=redirect_to,
+            expires_at=utc(self._clock()) + self._ttl,
+        )
+        async with self._engine.begin() as conn:
+            await self._sweep_expired(conn)
+            await conn.execute(
+                insert(oidc_pending_auth).values(
+                    state=state,
+                    provider=pending.provider,
+                    code_verifier=pending.code_verifier,
+                    nonce=pending.nonce,
+                    redirect_to=pending.redirect_to,
+                    expires_at=pending.expires_at,
+                )
+            )
+        return state, pending
+
+    async def consume(self, state: str, provider: str) -> PendingAuth:
+        stamp = utc(self._clock())
+        async with self._engine.begin() as conn:
+            await self._sweep_expired(conn)
+            row = (
+                await conn.execute(
+                    delete(oidc_pending_auth)
+                    .where(oidc_pending_auth.c.state == state)
+                    .where(oidc_pending_auth.c.provider == provider)
+                    .returning(
+                        oidc_pending_auth.c.provider,
+                        oidc_pending_auth.c.code_verifier,
+                        oidc_pending_auth.c.nonce,
+                        oidc_pending_auth.c.redirect_to,
+                        oidc_pending_auth.c.expires_at,
+                    )
+                )
+            ).first()
+        if row is None:
+            raise Unauthenticated("OIDC state is missing or invalid")
+        if row.expires_at <= stamp:
+            raise Unauthenticated("OIDC login timed out; try again")
+        return PendingAuth(
+            provider=row.provider,
+            code_verifier=row.code_verifier,
+            nonce=row.nonce,
+            redirect_to=row.redirect_to,
+            expires_at=row.expires_at,
+        )
 
 
 class OidcProvider:
