@@ -15,9 +15,16 @@ FATHOM_DISABLE_API_TOKEN_MINTING  `true` makes POST /v1/auth/tokens refuse peopl
 FATHOM_BOOTSTRAP_ADMIN_EMAILS  Comma-separated emails granted `administrator` on first OIDC login.
                          Without this, every OIDC user is a viewer and nobody can grant admin.
 FATHOM_ALLOWED_ORIGINS   Comma-separated extra origins accepted by the cookie CSRF check.
-FATHOM_LIBRARY_REPO      A git repository for the OGRL standard library (defaults to
-                         https://github.com/adversitydotdev/ogrl-library, or a local
-                         `library/` / `../ogrl-library/library` checkout if present).
+FATHOM_LIBRARY_URI       Optional s3:// or https:// URL of a `.tar.gz` of the ogrl-library
+                         repository at one commit. Requires FATHOM_LIBRARY_SHA256. When set,
+                         used instead of FATHOM_LIBRARY_REPO and git clone. The archive must
+                         include a top-level COMMIT file (the git commit pinned on pull) and
+                         a `library/` tree.
+FATHOM_LIBRARY_SHA256    Required when FATHOM_LIBRARY_URI is set. SHA-256 of the tarball
+                         bytes; a mismatch refuses library pull.
+FATHOM_LIBRARY_REPO      A git repository for the OGRL standard library when FATHOM_LIBRARY_URI
+                         is unset (defaults to https://github.com/adversitydotdev/ogrl-library,
+                         or a local `library/` / `../ogrl-library/library` checkout if present).
 FATHOM_DATABASE_URL      Postgres URL (`postgresql://...`). If unset, assembled from
                          FATHOM_DATABASE_HOST/PORT/NAME/USER/PASSWORD/SSLMODE (CloudFormation).
                          If neither is set, uses an ephemeral in-memory store.
@@ -71,7 +78,7 @@ from fathom import container, telemetry
 from fathom.access import ActorKind, Principal, Role
 from fathom.adapters.blobs import FileBlobs
 from fathom.adapters.fetch import UrlFetcher
-from fathom.adapters.library import GitLibrary
+from fathom.adapters.library import GitLibrary, TarballLibrary
 from fathom.adapters.queue import JobQueue, SqsJobQueue
 from fathom.adapters.s3 import S3Blobs
 from fathom.adapters.secrets import EnvSecrets, FileVault, MemoryVault, SsmSecrets, SsmVault
@@ -104,6 +111,7 @@ from fathom.operations.records import Job
 from fathom.operations.renders import RenderRequest
 from fathom.operations.restore import RestoreRequest
 from fathom.operations.seed import seed_organization
+from fathom.operations.sources import Fetcher, LibrarySource
 from fathom.operations.store import BlobStore, ObjectStore
 from fathom.persistence.memory import MemoryBlobs, MemoryConnections, MemoryStore
 from fathom.persistence.postgres import PostgresConnections, PostgresStore
@@ -238,9 +246,38 @@ async def warn_when_oidc_has_no_admin(c: container.Container, env: Mapping[str, 
     )
 
 
+def _library_source_from_env(
+    library_uri: str,
+    library_digest: str,
+    repo: str | None,
+    fetcher: Fetcher,
+) -> LibrarySource:
+    if library_uri:
+        return TarballLibrary(library_uri, library_digest, fetcher)
+    if repo:
+        return GitLibrary(repo)
+    return container.default_library_source()
+
+
+def _library_uri_from_env(env: Mapping[str, str]) -> str:
+    uri = (env.get("FATHOM_LIBRARY_URI") or "").strip()
+    if not uri:
+        return ""
+    lowered = uri.lower()
+    if not (lowered.startswith("s3://") or lowered.startswith("https://")):
+        raise ValueError("FATHOM_LIBRARY_URI must be s3:// or https://")
+    if not (lowered.endswith(".tar.gz") or lowered.endswith(".tgz")):
+        raise ValueError("FATHOM_LIBRARY_URI must name a .tar.gz or .tgz archive")
+    return uri
+
+
 def build_from_env(environ: dict[str, str] | None = None) -> container.Container:
     env = dict(os.environ if environ is None else environ)
     repo = env.get("FATHOM_LIBRARY_REPO")
+    library_uri = _library_uri_from_env(env)
+    library_digest = (env.get("FATHOM_LIBRARY_SHA256") or "").strip()
+    if library_uri and not library_digest:
+        raise ValueError("FATHOM_LIBRARY_URI requires FATHOM_LIBRARY_SHA256")
     seed_uri = env.get("FATHOM_SEED_BUNDLE_URI", "")
     database = database_url_from_env(env)
     store: ObjectStore
@@ -323,6 +360,10 @@ def build_from_env(environ: dict[str, str] | None = None) -> container.Container
         o.strip() for o in env.get("FATHOM_ALLOWED_ORIGINS", "").split(",") if o.strip()
     )
 
+    fetcher = UrlFetcher(
+        s3_uris=frozenset(u for u in (seed_uri, library_uri) if u.startswith("s3://")),
+    )
+
     return container.build(
         authenticator=authenticator_from(env.get("FATHOM_API_TOKENS", ""), auth_store=auth_store),
         store=store,
@@ -334,8 +375,8 @@ def build_from_env(environ: dict[str, str] | None = None) -> container.Container
         bootstrap_admin_emails=admin_emails,
         executor=executor,
         queue=queue,
-        library_source=GitLibrary(repo) if repo else container.default_library_source(),
-        fetcher=UrlFetcher(s3_uris=frozenset({seed_uri} if seed_uri.startswith("s3://") else ())),
+        library_source=_library_source_from_env(library_uri, library_digest, repo, fetcher),
+        fetcher=fetcher,
         secrets=secrets_port,
         connections=connections,
         vault=vault,

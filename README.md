@@ -240,4 +240,4 @@ ogrl import nist --out ../ogrl-library/library
 ogrl lint ../ogrl-library/library --profile library
 ```
 
-By default, `FATHOM_LIBRARY_REPO` pulls from `https://github.com/adversitydotdev/ogrl-library` (or uses a local `../ogrl-library/library` checkout during development).
+By default, `FATHOM_LIBRARY_REPO` pulls from `https://github.com/adversitydotdev/ogrl-library` (or uses a local `../ogrl-library/library` checkout during development). In air-gapped or restricted deployments, set `FATHOM_LIBRARY_URI` to an `s3://` or `https://` `.tar.gz` of that repository at one commit, plus `FATHOM_LIBRARY_SHA256`. The archive must include a top-level `COMMIT` file (recorded on library pull) and a `library/` tree.

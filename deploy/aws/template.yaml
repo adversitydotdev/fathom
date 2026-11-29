@@ -65,6 +65,8 @@ Metadata:
           - BootstrapAdminEmails
           - DisableApiTokenMinting
           - SeedBundleUri
+          - LibraryUri
+          - LibrarySha256
 
 Parameters:
   EnableServices:
@@ -303,6 +305,18 @@ Parameters:
       proxy secret update in place. The key policy must allow the statements in
       README. Create the database password and OIDC secret with this key before
       the first deploy when it is set.
+  LibraryUri:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^(s3|https)://[^\\s\"\\\\]+\\.(tar\\.gz|tgz)$"
+    Description: >
+      Optional tar.gz of the ogrl-library repository at one commit. When set with LibrarySha256,
+      the API uses it instead of cloning GitHub. The archive must include a top-level COMMIT file.
+  LibrarySha256:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|[a-fA-F0-9]{64}$"
+    Description: SHA-256 of the library tarball bytes. Required when LibraryUri is set.
 
 Rules:
   LoadBalancerNeedsCertificate:
@@ -334,6 +348,11 @@ Rules:
           - !Not [!Equals [!Ref AvailabilityZoneB, ""]]
         AssertDescription: Set both availability zones, or leave both empty.
 
+  LibraryNeedsDigest:
+    RuleCondition: !Not [!Equals [!Ref LibraryUri, ""]]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref LibrarySha256, ""]]
+        AssertDescription: LibraryUri requires LibrarySha256.
   OidcNeedsClient:
     RuleCondition: !Not [!Equals [!Ref OidcIssuer, ""]]
     Assertions:
@@ -352,6 +371,10 @@ Conditions:
   HasBootstrapAdmins: !Not [!Equals [!Ref BootstrapAdminEmails, ""]]
   TokenMintingOff: !Equals [!Ref DisableApiTokenMinting, "true"]
   HasSeedBundle: !Not [!Equals [!Ref SeedBundleUri, ""]]
+  HasLibraryUri: !Not [!Equals [!Ref LibraryUri, ""]]
+  LibraryUriS3: !And
+    - !Condition HasLibraryUri
+    - !Equals [!Select [0, !Split ["//", !Ref LibraryUri]], "s3:"]
   ServicesOn: !Equals [!Ref EnableServices, "true"]
   ServicesDirect: !And
     - !Condition ServicesOn
@@ -1127,6 +1150,15 @@ Resources:
                   - s3:DeleteObject
                   - s3:AbortMultipartUpload
                 Resource: !Sub ${Bucket.Arn}/*
+              - !If
+                - LibraryUriS3
+                - Effect: Allow
+                  Action: s3:GetObject
+                  Resource: !Join
+                    - ""
+                    - - "arn:aws:s3:::"
+                      - !Select [1, !Split ["s3://", !Ref LibraryUri]]
+                - !Ref AWS::NoValue
               - Effect: Allow
                 Action:
                   - ssm:GetParameter
@@ -1310,6 +1342,16 @@ Resources:
               - Name: FATHOM_KMS_KEY_ID
                 Value: !Ref KmsKeyArn
               - !Ref AWS::NoValue
+            - !If
+              - HasLibraryUri
+              - Name: FATHOM_LIBRARY_URI
+                Value: !Ref LibraryUri
+              - !Ref AWS::NoValue
+            - !If
+              - HasLibraryUri
+              - Name: FATHOM_LIBRARY_SHA256
+                Value: !Ref LibrarySha256
+              - !Ref AWS::NoValue
           Secrets:
             - Name: FATHOM_DATABASE_PASSWORD
               ValueFrom: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/fathom/${AWS::StackName}/database/password:${DatabasePasswordVersion}
@@ -1394,6 +1436,16 @@ Resources:
               - HasKmsKey
               - Name: FATHOM_KMS_KEY_ID
                 Value: !Ref KmsKeyArn
+              - !Ref AWS::NoValue
+            - !If
+              - HasLibraryUri
+              - Name: FATHOM_LIBRARY_URI
+                Value: !Ref LibraryUri
+              - !Ref AWS::NoValue
+            - !If
+              - HasLibraryUri
+              - Name: FATHOM_LIBRARY_SHA256
+                Value: !Ref LibrarySha256
               - !Ref AWS::NoValue
           Secrets:
             - Name: FATHOM_DATABASE_PASSWORD
