@@ -65,10 +65,13 @@ test("new connection writes config, secrets, and bindings", async ({ page, shot 
 
 test("a template becomes a test", async ({ page }) => {
   await page.goto(PAGE);
-  await page.getByRole("button", { name: "Enable Production branches require review and passing checks" }).click();
-  await expect(page.getByRole("region", { name: "Installed integrations" }).getByText("Enabled")).toBeVisible();
+  const github = page.getByRole("region", { name: "Installed integrations" }).getByRole("article", { name: "GitHub" });
+  await github.getByRole("button", { name: "Enable Production branches require review and passing checks" }).click();
+  await expect(github.getByText("Enabled", { exact: true })).toBeVisible();
   await page.goto(`/programs/${PROGRAM_171}/tests`);
-  await expect(page.getByText("Production branches require review and passing checks")).toBeVisible();
+  await expect(
+    page.getByRole("row", { name: /Production branches require review and passing checks/ }),
+  ).toBeVisible();
 });
 
 test("disable and remove a connection", async ({ page }) => {
