@@ -70,6 +70,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/Health"
 
+  /auth/login:
+    get:
+      tags: [Auth]
+      operationId: getLoginOptions
+      summary: Sign-in page metadata; system use notice and configured OIDC providers.
+      security: []
+      responses:
+        "200":
+          description: Notice text (empty when off) and provider names for the sign-in page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginOptions"
   /auth/oidc/{provider}/begin:
     get:
       tags: [Auth]
@@ -86,9 +99,17 @@ paths:
           in: query
           schema:
             type: string
+        - name: notice_acknowledged
+          in: query
+          schema:
+            type: boolean
+            default: false
+          description: >
+            When FATHOM_LOGIN_NOTICE is set, the handler redirects to /login until
+            this is true (the user acknowledged the notice on the sign-in page).
       responses:
         "302":
-          description: Redirect to the identity provider authorization endpoint.
+          description: Redirect to the identity provider authorization endpoint or to /login.
   /auth/oidc/{provider}/callback:
     get:
       tags: [Auth]
@@ -3974,6 +3995,18 @@ components:
         status:
           type: string
           const: ok
+    LoginOptions:
+      type: object
+      required: [notice, providers]
+      properties:
+        notice:
+          type: string
+          description: Plain-text system use notification. Empty when FATHOM_LOGIN_NOTICE is unset.
+        providers:
+          type: array
+          items:
+            type: string
+          description: Configured OIDC provider names for /auth/oidc/{provider}/begin.
     LibraryPin:
       type: object
       required: [id, version]

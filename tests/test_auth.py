@@ -46,6 +46,7 @@ def _make_auth_client(
     *,
     email: str = "alice@acme.example",
     bootstrap_admins: frozenset[str] = frozenset({"alice@acme.example"}),
+    login_notice: str = "",
 ) -> tuple[TestClient, container.Container]:
     auth_store = MemoryAuthStore()
     provider = FakeOidcProvider(
@@ -61,9 +62,38 @@ def _make_auth_client(
         auth_store=auth_store,
         oidc_providers={"okta": provider},
         bootstrap_admin_emails=bootstrap_admins,
+        login_notice=login_notice,
         allowed_origins=("https://app.acme.example",),
     )
     return TestClient(create_app(c), follow_redirects=False), c
+
+
+def test_login_notice_redirects_begin_until_acknowledged():
+    notice = "Authorized use only. Activity is monitored."
+    client, _ = _make_auth_client(login_notice=notice)
+
+    opts = client.get("/v1/auth/login")
+    assert opts.status_code == 200
+    assert opts.json() == {"notice": notice, "providers": ["okta"]}
+
+    begin = client.get("/v1/auth/oidc/okta/begin?redirect_to=/programs")
+    assert begin.status_code == 302
+    assert begin.headers["location"] == "/login?provider=okta&redirect_to=%2Fprograms"
+
+    acknowledged = client.get(
+        "/v1/auth/oidc/okta/begin?redirect_to=/programs&notice_acknowledged=true"
+    )
+    assert acknowledged.status_code == 302
+    assert acknowledged.headers["location"].startswith("https://idp.example/")
+
+
+def test_login_notice_empty_skips_interstitial():
+    client, _ = _make_auth_client()
+
+    assert client.get("/v1/auth/login").json() == {"notice": "", "providers": ["okta"]}
+    begin = client.get("/v1/auth/oidc/okta/begin")
+    assert begin.status_code == 302
+    assert begin.headers["location"].startswith("https://idp.example/")
 
 
 def test_oidc_pkce_login_session_csrf_and_logout():

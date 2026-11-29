@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sign-in page metadata; system use notice and configured OIDC providers. */
+        get: operations["getLoginOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/oidc/{provider}/begin": {
         parameters: {
             query?: never;
@@ -2215,6 +2232,12 @@ export interface components {
             /** @constant */
             status: "ok";
         };
+        LoginOptions: {
+            /** @description Plain-text system use notification. Empty when FATHOM_LOGIN_NOTICE is unset. */
+            notice: string;
+            /** @description Configured OIDC provider names for /auth/oidc/{provider}/begin. */
+            providers: string[];
+        };
         LibraryPin: {
             /** @example bundle--ogrl-library */
             id: string;
@@ -3581,10 +3604,32 @@ export interface operations {
             };
         };
     };
+    getLoginOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notice text (empty when off) and provider names for the sign-in page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginOptions"];
+                };
+            };
+        };
+    };
     beginOidcLogin: {
         parameters: {
             query?: {
                 redirect_to?: string;
+                /** @description When FATHOM_LOGIN_NOTICE is set, the handler redirects to /login until this is true (the user acknowledged the notice on the sign-in page). */
+                notice_acknowledged?: boolean;
             };
             header?: never;
             path: {
@@ -3594,7 +3639,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Redirect to the identity provider authorization endpoint. */
+            /** @description Redirect to the identity provider authorization endpoint or to /login. */
             302: {
                 headers: {
                     [name: string]: unknown;

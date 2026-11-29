@@ -103,6 +103,7 @@ def build(
     bootstrap_admin_emails: frozenset[str] = frozenset(),
     default_oidc_roles: tuple[Role, ...] = (Role.VIEWER,),
     allow_token_minting: bool = True,
+    login_notice: str = "",
     executor: Executor | None = None,
     queue: JobQueue | None = None,
     library_source: LibrarySource | None = None,
@@ -177,6 +178,7 @@ def build(
         default_roles=default_oidc_roles,
         bootstrap_admin_emails=bootstrap_admin_emails,
         allow_token_minting=allow_token_minting,
+        login_notice=login_notice,
         clock=clock,
         oidc_state_store=oidc_state_store,
     )

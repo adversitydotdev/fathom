@@ -6,6 +6,7 @@ import { CONTROL, PROGRAM_171, PROGRAM_53, expect, setTheme, test } from "./fixt
  * Add a route here when you add a page.
  */
 const ROUTES: [string, string][] = [
+  ["login", "/login?provider=google&redirect_to=/"],
   ["overview-171", `/programs/${PROGRAM_171}`],
   ["overview-53", `/programs/${PROGRAM_53}`],
   ["overview-past", `/programs/${PROGRAM_171}?at=2026-09-01`],

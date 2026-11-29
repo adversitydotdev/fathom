@@ -4,11 +4,20 @@ from http import HTTPMethod, HTTPStatus
 
 from fathom.api.paths.endpoint import Endpoint
 from fathom.auth.store import TokenRecord
-from fathom.operations.auth import CreatedToken, SessionInfo
+from fathom.operations.auth import CreatedToken, LoginOptions, SessionInfo
 from fathom.operations.views import DataList
 
 GET, POST = HTTPMethod.GET, HTTPMethod.POST
 
+GET_LOGIN = Endpoint(
+    id="getLoginOptions",
+    summary="Sign-in page metadata: system use notice and configured OIDC providers.",
+    method=GET,
+    path="/auth/login",
+    tag="Auth",
+    authenticated=False,
+    response=LoginOptions,
+)
 OIDC_BEGIN = Endpoint(
     id="beginOidcLogin",
     summary="Redirect to an OIDC identity provider with PKCE.",
@@ -70,6 +79,7 @@ REVOKE_TOKEN = Endpoint(
 )
 
 ALL = (
+    GET_LOGIN,
     OIDC_BEGIN,
     OIDC_CALLBACK,
     GET_SESSION,
