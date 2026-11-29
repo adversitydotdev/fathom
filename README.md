@@ -155,9 +155,12 @@ aws ssm put-parameter \
 
 aws cloudformation deploy \
   --template-file deploy/aws/template.yaml \
+  --s3-bucket <staging-bucket> \
   --stack-name fathom \
   --capabilities CAPABILITY_IAM
 ```
+
+Pass a bucket you can write to; `deploy` uploads the template to S3 because the file is larger than CloudFormation's 51,200 byte inline limit and S3-staged templates may be up to 1 MB.
 
 The password cannot contain a slash, an at-sign, a quote, or a space. The stack name `fathom` is the path on the log groups and the SSM prefix. After rotating the password, deploy again with `DatabasePasswordVersion` set to the new SSM version so the database picks it up.
 
