@@ -141,6 +141,7 @@ That account is [deploy/aws/template.yaml](deploy/aws/template.yaml). The first 
 |---|---|
 | `EnableJobService` at `small` | $12.16, the second task ($8.51) and its public IPv4 ($3.65) |
 | `EnableLoadBalancer` | $23.73 before any traffic: the balancer at $0.0225 per hour ($16.43) and a public IPv4 in each of two zones ($7.30). LCUs are $0.008 per LCU-hour on top. |
+| `WafWebAclArn` | $0 from this stack. Associates an existing regional Web ACL with the load balancer; WAF request and rule charges bill on that ACL. |
 | `EnableNatGateway` | $36.50 before any data: the gateway at $0.045 per hour ($32.85) and its public IPv4 ($3.65). Data through it is $0.045 per GB. Each task that moves private drops its own $3.65 address. The gateway bills even while no task is running. |
 | `EnableRdsProxy` | $22.30 for a `db.t4g.micro`: $0.015 per vCPU-hour and that class has 2 vCPUs ($21.90), plus $0.40 for the Secrets Manager secret the proxy requires. It bills whether or not a task is connected. |
 | `EnableQueue` | $0 at one worker. SQS includes 1 million requests a month, and a long poll every 20 seconds stays under that. After the free tier, requests are $0.40 per million. |

@@ -45,6 +45,7 @@ Metadata:
           - HostedZoneId
           - EnableLoadBalancer
           - CertificateArn
+          - WafWebAclArn
           - EnableNatGateway
           - EnableRdsProxy
           - EnableQueue
@@ -188,6 +189,12 @@ Parameters:
     Type: String
     Default: ""
     Description: ACM certificate in this region for DomainName. Required with EnableLoadBalancer.
+  WafWebAclArn:
+    Type: String
+    Default: ""
+    Description: >
+      Regional Web ACL ARN to associate with the internet-facing load balancer.
+      Empty skips association. Rules and logging stay in the ACL owner stack.
   EnableNatGateway:
     Type: String
     Default: "false"
@@ -385,6 +392,10 @@ Conditions:
   AlbWithNat: !And
     - !Condition AlbOn
     - !Condition NatOn
+  HasWafWebAcl: !Not [!Equals [!Ref WafWebAclArn, ""]]
+  AlbWafAssociation: !And
+    - !Condition AlbOn
+    - !Condition HasWafWebAcl
   JobWithoutNat: !And
     - !Condition JobOn
     - !Not [!Condition NatOn]
@@ -1596,6 +1607,13 @@ Resources:
             Protocol: HTTPS
             Port: "443"
             StatusCode: HTTP_301
+
+  AlbWebAclAssociation:
+    Condition: AlbWafAssociation
+    Type: AWS::WAFv2::WebACLAssociation
+    Properties:
+      ResourceArn: !Ref LoadBalancer
+      WebACLArn: !Ref WafWebAclArn
 
   AliasRecord:
     Condition: DnsAlias
