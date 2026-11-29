@@ -566,6 +566,23 @@ export const handlers = [
       .sort((a, b) => b.collected.localeCompare(a.collected));
     return HttpResponse.json({ data: out });
   }),
+  http.get(`${V}/auth/login`, () =>
+    HttpResponse.json({
+      notice: process.env.FATHOM_LOGIN_NOTICE ?? "",
+      providers: ["google"],
+    }),
+  ),
+  http.get(`${V}/auth/oidc/:provider/begin`, ({ request, params }) => {
+    const url = new URL(request.url);
+    const notice = process.env.FATHOM_LOGIN_NOTICE ?? "";
+    if (notice && url.searchParams.get("notice_acknowledged") !== "true") {
+      const redirectTo = url.searchParams.get("redirect_to") ?? "/";
+      const q = new URLSearchParams({ provider: String(params.provider), redirect_to: redirectTo });
+      return HttpResponse.redirect(new URL(`/login?${q}`, url.origin), 302);
+    }
+    return HttpResponse.redirect("https://idp.example/authorize", 302);
+  }),
+
   http.get(`${V}/snapshots/:id`, ({ params }) => {
     const item = db.snapshots.find((s) => s.id === params.id);
     return item ? HttpResponse.json(item) : notFound();

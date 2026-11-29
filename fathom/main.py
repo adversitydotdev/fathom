@@ -14,6 +14,8 @@ FATHOM_DISABLE_API_TOKEN_MINTING  `true` makes POST /v1/auth/tokens refuse peopl
                          then IdP-only). Agents and services are unaffected. Default false.
 FATHOM_BOOTSTRAP_ADMIN_EMAILS  Comma-separated emails granted `administrator` on first OIDC login.
                          Without this, every OIDC user is a viewer and nobody can grant admin.
+FATHOM_LOGIN_NOTICE          Plain-text system use notification on the sign-in page. Empty means off
+                         (OIDC begin redirects to the IdP with no interstitial).
 FATHOM_ALLOWED_ORIGINS   Comma-separated extra origins accepted by the cookie CSRF check.
 FATHOM_LIBRARY_URI       Optional s3:// or https:// URL of a `.tar.gz` of the ogrl-library
                          repository at one commit. Requires FATHOM_LIBRARY_SHA256. When set,
@@ -373,6 +375,7 @@ def build_from_env(environ: dict[str, str] | None = None) -> container.Container
         oidc_providers=oidc_providers_from_env(env.get("FATHOM_OIDC_PROVIDERS", ""), env),
         allow_token_minting=env.get("FATHOM_DISABLE_API_TOKEN_MINTING", "false").lower() != "true",
         bootstrap_admin_emails=admin_emails,
+        login_notice=env.get("FATHOM_LOGIN_NOTICE") or "",
         executor=executor,
         queue=queue,
         library_source=_library_source_from_env(library_uri, library_digest, repo, fetcher),

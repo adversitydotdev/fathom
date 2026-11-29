@@ -245,6 +245,15 @@ def test_warn_when_oidc_skipped_if_bootstrap_emails_set(caplog):
     assert not any("FATHOM_BOOTSTRAP_ADMIN_EMAILS" in r.message for r in caplog.records)
 
 
+def test_login_notice_from_the_environment():
+    notice = "This system is for authorized users only."
+    c = build_from_env({"FATHOM_LOGIN_NOTICE": notice})
+    client = TestClient(create_app(c))
+    assert client.get("/v1/auth/login").json()["notice"] == notice
+    c_empty = build_from_env({})
+    assert c_empty.auth.login_notice == ""
+
+
 def test_token_minting_allowed_by_default_and_disabled_for_people_by_flag():
     admin = {"Authorization": "Bearer fathom_pat_admin"}
     bot = {"Authorization": "Bearer fathom_pat_bot"}

@@ -23,6 +23,7 @@ A behavior-level inventory of the web UI. Agents use it to decide what to drive 
 
 ## Files
 
+- [login](login.md): optional system use notice and OIDC continue at `/login`.
 - [app-shell](app-shell.md): sidebar, program switcher, evaluation date (`?at`), theme toggle, home redirect.
 - [program-overview](program-overview.md): status metrics, requirement coverage, gaps list, needs-attention, recent jobs.
 - [controls-list](controls-list.md): controls table with state chips, family filter, search, sort, row navigation.

@@ -79,6 +79,7 @@ Metadata:
           - OidcScopes
           - BootstrapAdminEmails
           - DisableApiTokenMinting
+          - LoginNotice
           - SeedBundleUri
           - LibraryUri
           - LibrarySha256
@@ -417,6 +418,13 @@ Parameters:
     Default: "false"
     AllowedValues: ["true", "false"]
     Description: When true, POST /v1/auth/tokens refuses people (IdP-only sign-in). Agents and services still work.
+  LoginNotice:
+    Type: String
+    Default: ""
+    AllowedPattern: "^[^\"\\\\]*$"
+    Description: >
+      Plain-text system use notification on the Fathom sign-in page (CMMC 3.1.9).
+      Empty means off. Passed through as FATHOM_LOGIN_NOTICE on the API task.
   SeedBundleUri:
     Type: String
     Default: ""
@@ -499,6 +507,7 @@ Conditions:
   OidcOn: !Not [!Equals [!Ref OidcIssuer, ""]]
   HasOidcRedirectUri: !Not [!Equals [!Ref OidcRedirectUri, ""]]
   HasBootstrapAdmins: !Not [!Equals [!Ref BootstrapAdminEmails, ""]]
+  HasLoginNotice: !Not [!Equals [!Ref LoginNotice, ""]]
   TokenMintingOff: !Equals [!Ref DisableApiTokenMinting, "true"]
   HasSeedBundle: !Not [!Equals [!Ref SeedBundleUri, ""]]
   HasLibraryUri: !Not [!Equals [!Ref LibraryUri, ""]]
@@ -1564,6 +1573,11 @@ Resources:
               - FipsOn
               - Name: AWS_USE_FIPS_ENDPOINT
                 Value: "true"
+              - !Ref AWS::NoValue
+            - !If
+              - HasLoginNotice
+              - Name: FATHOM_LOGIN_NOTICE
+                Value: !Ref LoginNotice
               - !Ref AWS::NoValue
           Secrets:
             - Name: FATHOM_DATABASE_PASSWORD

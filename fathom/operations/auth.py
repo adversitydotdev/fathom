@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
 from typing import Any
+from urllib.parse import urlencode
 
 from pydantic import BaseModel
 
@@ -26,6 +27,11 @@ class SessionInfo(BaseModel):
     kind: ActorKind
     roles: list[str]
     permissions: list[str]
+
+
+class LoginOptions(BaseModel):
+    notice: str
+    providers: list[str]
 
 
 class CreateTokenRequest(BaseModel):
@@ -53,6 +59,7 @@ class AuthService:
         bootstrap_admin_emails: frozenset[str] = frozenset(),
         session_ttl: timedelta = DEFAULT_SESSION_TTL,
         allow_token_minting: bool = True,
+        login_notice: str = "",
         clock: Callable[[], datetime] = now,
         oidc_state_store: OidcStateStore | PostgresOidcStateStore | None = None,
     ) -> None:
@@ -60,6 +67,7 @@ class AuthService:
         self._auth = auth_store
         self._authorizer = authorizer
         self._providers = dict(providers or {})
+        self._login_notice = login_notice
         self._default_roles = default_roles
         self._bootstrap_admins = frozenset(e.lower() for e in bootstrap_admin_emails)
         self._session_ttl = session_ttl
@@ -78,6 +86,30 @@ class AuthService:
         if not target or not target.startswith("/") or target.startswith("//"):
             return "/"
         return target
+
+    @property
+    def login_notice(self) -> str:
+        return self._login_notice
+
+    def login_options(self) -> LoginOptions:
+        return LoginOptions(notice=self._login_notice, providers=sorted(self._providers))
+
+    def login_interstitial_url(
+        self,
+        provider_name: str,
+        redirect_to: str | None = None,
+        *,
+        notice_acknowledged: bool = False,
+    ) -> str | None:
+        if not self._login_notice or notice_acknowledged:
+            return None
+        params = urlencode(
+            {
+                "provider": provider_name,
+                "redirect_to": self._safe_redirect(redirect_to),
+            }
+        )
+        return f"/login?{params}"
 
     async def begin_oidc(self, provider_name: str, redirect_to: str | None = None) -> str:
         provider = self._provider(provider_name)

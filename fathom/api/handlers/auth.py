@@ -10,11 +10,29 @@ from fastapi.responses import RedirectResponse
 from fathom.api.paths import auth as p
 from fathom.api.registrar import CurrentPrincipal, Registrar
 from fathom.auth import SESSION_COOKIE
-from fathom.operations.auth import AuthService, CreatedToken, CreateTokenRequest, SessionInfo
+from fathom.operations.auth import (
+    AuthService,
+    CreatedToken,
+    CreateTokenRequest,
+    LoginOptions,
+    SessionInfo,
+)
 
 
 def register(registrar: Registrar, service: AuthService) -> None:
-    async def begin_oidc(provider: str, redirect_to: str = "/") -> RedirectResponse:
+    async def get_login() -> LoginOptions:
+        return service.login_options()
+
+    async def begin_oidc(
+        provider: str,
+        redirect_to: str = "/",
+        notice_acknowledged: bool = False,
+    ) -> RedirectResponse:
+        interstitial = service.login_interstitial_url(
+            provider, redirect_to, notice_acknowledged=notice_acknowledged
+        )
+        if interstitial is not None:
+            return RedirectResponse(url=interstitial, status_code=302)
         url = await service.begin_oidc(provider, redirect_to=redirect_to)
         return RedirectResponse(url=url, status_code=302)
 
@@ -62,6 +80,7 @@ def register(registrar: Registrar, service: AuthService) -> None:
         await service.revoke_token(principal, id)
         return Response(status_code=204)
 
+    registrar.handle(p.GET_LOGIN, get_login)
     registrar.handle(p.OIDC_BEGIN, begin_oidc)
     registrar.handle(p.OIDC_CALLBACK, finish_oidc)
     registrar.handle(p.GET_SESSION, get_session)
