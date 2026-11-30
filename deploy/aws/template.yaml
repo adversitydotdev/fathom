@@ -17,6 +17,9 @@ Metadata:
           - RepositoryPrefix
           - ApiImageTag
           - WebImageTag
+          - ApiImageDigest
+          - WebImageDigest
+          - ImageTagMutability
           - EnableJobService
           - JobTaskSize
           - EnableContainerInsights
@@ -120,6 +123,27 @@ Parameters:
     Default: latest
     AllowedPattern: "^[A-Za-z0-9_.-]{1,128}$"
     Description: Tag in the web repository.
+  ApiImageDigest:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^sha256:[a-f0-9]{64}$"
+    Description: >
+      When set, the API and job tasks pull this digest instead of ApiImageTag.
+      Use the value from ECR describe-images (sha256: plus 64 hex digits).
+  WebImageDigest:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^sha256:[a-f0-9]{64}$"
+    Description: >
+      When set, the web task pulls this digest instead of WebImageTag.
+      Use the value from ECR describe-images (sha256: plus 64 hex digits).
+  ImageTagMutability:
+    Type: String
+    Default: MUTABLE
+    AllowedValues: [MUTABLE, IMMUTABLE]
+    Description: >
+      ECR tag mutability for both repositories. IMMUTABLE blocks overwriting
+      an existing tag (including latest).
   EnableJobService:
     Type: String
     Default: "false"
@@ -549,6 +573,8 @@ Conditions:
   ProxyOn: !Equals [!Ref EnableRdsProxy, "true"]
   QueueOn: !Equals [!Ref EnableQueue, "true"]
   HasKmsKey: !Not [!Equals [!Ref KmsKeyArn, ""]]
+  HasApiImageDigest: !Not [!Equals [!Ref ApiImageDigest, ""]]
+  HasWebImageDigest: !Not [!Equals [!Ref WebImageDigest, ""]]
   RdsLogExportsOn: !Equals [!Ref RdsLogExports, "true"]
   ContainerInsightsOn: !Equals [!Ref EnableContainerInsights, "true"]
   FipsOn: !Equals [!Ref UseFipsEndpoints, "true"]
@@ -950,7 +976,7 @@ Resources:
     UpdateReplacePolicy: Retain
     Properties:
       RepositoryName: !Sub ${RepositoryPrefix}/api
-      ImageTagMutability: MUTABLE
+      ImageTagMutability: !Ref ImageTagMutability
       ImageScanningConfiguration:
         ScanOnPush: true
       EncryptionConfiguration: !If
@@ -981,7 +1007,7 @@ Resources:
     UpdateReplacePolicy: Retain
     Properties:
       RepositoryName: !Sub ${RepositoryPrefix}/web
-      ImageTagMutability: MUTABLE
+      ImageTagMutability: !Ref ImageTagMutability
       ImageScanningConfiguration:
         ScanOnPush: true
       EncryptionConfiguration: !If
@@ -1494,7 +1520,10 @@ Resources:
       ContainerDefinitions:
         - Name: fathom
           Essential: true
-          Image: !Sub ${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${ApiRepository}:${ApiImageTag}
+          Image: !If
+            - HasApiImageDigest
+            - !Sub ${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${ApiRepository}@${ApiImageDigest}
+            - !Sub ${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${ApiRepository}:${ApiImageTag}
           PortMappings:
             - ContainerPort: 8080
               Protocol: tcp
@@ -1595,7 +1624,10 @@ Resources:
               awslogs-stream-prefix: api
         - Name: web
           Essential: true
-          Image: !Sub ${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${WebRepository}:${WebImageTag}
+          Image: !If
+            - HasWebImageDigest
+            - !Sub ${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${WebRepository}@${WebImageDigest}
+            - !Sub ${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${WebRepository}:${WebImageTag}
           PortMappings:
             - ContainerPort: !If [AlbOn, 3000, 443]
               Protocol: tcp
@@ -1631,7 +1663,10 @@ Resources:
       ContainerDefinitions:
         - Name: fathom
           Essential: true
-          Image: !Sub ${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${ApiRepository}:${ApiImageTag}
+          Image: !If
+            - HasApiImageDigest
+            - !Sub ${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${ApiRepository}@${ApiImageDigest}
+            - !Sub ${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${ApiRepository}:${ApiImageTag}
           Environment:
             - Name: FATHOM_PROCESS
               Value: jobs
