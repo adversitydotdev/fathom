@@ -29,6 +29,14 @@ function within(date: string | undefined, from: string, days: number): boolean {
   return d >= start && d <= start + days * 86_400_000;
 }
 
+/** RFC 0001 §8 alert horizon: on or before `from` + `days` (includes overdue). */
+function inAlertHorizon(date: string | undefined, from: string, days: number): boolean {
+  if (!date) return false;
+  const d = Date.parse(date.length === 10 ? `${date}T23:59:59Z` : date);
+  const horizon = Date.parse(from) + days * 86_400_000;
+  return d <= horizon;
+}
+
 export function programStatus(programId: string, at: string | null, frameworkId: string | null): ProgramStatus | undefined {
   const program = db.programs.find((p) => p.id === programId);
   const baseline = program && db.baselines.find((b) => b.id === program.baseline_ref);
@@ -95,7 +103,13 @@ export function programSummary(programId: string, at: string | null): ProgramSum
     failing_tests: [...latest.values()].filter((r) => implIds.has(r.implementation_ref) && r.outcome !== "pass").length,
     open_risks: db.risks.filter((r) => r.system_ref === program.system_ref && (r.status === "open" || r.status === "treating")).length,
     expiring_evidence: db.evidence.filter((e) => e.implementation_ref && implIds.has(e.implementation_ref) && within(e.valid_until, t, 30)).length,
-    expiring_exceptions: db.exceptions.filter((e) => implIds.has(e.implementation_ref) && within(e.expires, t, 30)).length,
+    expiring_exceptions: db.exceptions.filter((e) => implIds.has(e.implementation_ref) && inAlertHorizon(e.expires, t, 30)).length,
+    authorization_alerts: (db.systems.find((s) => s.id === program.system_ref)?.parties ?? []).filter(
+      (p) =>
+        p.role === "subservice" &&
+        p.authorization &&
+        (inAlertHorizon(p.authorization.review_by, t, 30) || inAlertHorizon(p.authorization.expires, t, 30)),
+    ).length,
     open_findings: db.findings.filter((f) => f.system_ref === program.system_ref && f.determination === "not-satisfied").length,
   };
 }

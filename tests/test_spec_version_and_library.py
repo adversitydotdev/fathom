@@ -12,12 +12,13 @@ from tests.conftest import STAMP
 FATHOM_LIBRARY = "https://github.com/adversitydotdev/ogrl-library"
 
 
-def test_readable_spec_version_accepts_0_1_and_0_2_patches():
+def test_readable_spec_version_accepts_0_1_0_2_and_0_3_patches():
     assert readable_spec_version("0.1.0")
     assert readable_spec_version("0.1.9")
     assert readable_spec_version("0.2.0")
     assert readable_spec_version("0.2.3")
-    assert not readable_spec_version("0.3.0")
+    assert readable_spec_version("0.3.0")
+    assert readable_spec_version("0.3.2")
     assert not readable_spec_version("1.0.0")
 
 

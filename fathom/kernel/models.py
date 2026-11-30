@@ -17,9 +17,9 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validat
 
 from fathom.kernel.timeutil import utc
 
-SPEC_VERSION = "0.1.0"
-# Readable library revisions (RFC 0001 §6.2). Organization objects still stamp 0.1.0 for now.
-READABLE_SPEC_MAJOR_MINORS = frozenset({"0.1", "0.2"})
+SPEC_VERSION = "0.3.0"
+# Readable library revisions (RFC 0001 §6.2).
+READABLE_SPEC_MAJOR_MINORS = frozenset({"0.1", "0.2", "0.3"})
 
 Timestamp = Annotated[datetime, AfterValidator(utc)]
 Score = Annotated[int, Field(ge=1, le=5)]
@@ -305,7 +305,8 @@ class InformationType(Part):
 class Authorization(Part):
     identifier: str
     authorized: date
-    expires: date
+    expires: date | None = None
+    review_by: date | None = None
 
 
 class SystemParty(Part):
