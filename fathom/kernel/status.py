@@ -13,6 +13,7 @@ from fathom.kernel.baselines import EffectiveBaseline, effective
 from fathom.kernel.graph import Graph, leaf_units, units_reached
 from fathom.kernel.models import (
     FULL_COVERAGE,
+    Authorization,
     Control,
     Evidence,
     Implementation,
@@ -380,6 +381,18 @@ def evaluate(
     return Evaluator(graph, program, at).evaluate(framework_id)
 
 
+def date_in_alert_horizon(day: date, horizon: date) -> bool:
+    """Whether a date is on or before the RFC 0001 §8 alert horizon (evaluation + 30 days)."""
+    return day <= horizon
+
+
+def authorization_alert(auth: Authorization, horizon: date) -> bool:
+    """Leveraged-authorization alert when `review_by` or `expires` is due soon or overdue (§8)."""
+    return (auth.review_by is not None and date_in_alert_horizon(auth.review_by, horizon)) or (
+        auth.expires is not None and date_in_alert_horizon(auth.expires, horizon)
+    )
+
+
 @dataclass
 class ProgramSummary:
     program_id: str
@@ -390,6 +403,7 @@ class ProgramSummary:
     open_risks: int
     expiring_evidence: int
     expiring_exceptions: int
+    authorization_alerts: int
     open_findings: int
 
 
@@ -450,8 +464,18 @@ def summarize(graph: Graph, program: Program, at: datetime) -> ProgramSummary:
         1
         for impl_id in implementations
         for e in graph.exceptions_by_implementation.get(impl_id, [])
-        if evaluator.date <= e.expires <= horizon
+        if date_in_alert_horizon(e.expires, horizon)
     )
+    system = graph.system(program.system_ref)
+    authorization_alerts = 0
+    if system and system.parties:
+        for party in system.parties:
+            if (
+                party.role == "subservice"
+                and party.authorization is not None
+                and authorization_alert(party.authorization, horizon)
+            ):
+                authorization_alerts += 1
     open_findings = sum(
         1
         for f in findings_in_force(graph, program.system_ref, at)
@@ -466,5 +490,6 @@ def summarize(graph: Graph, program: Program, at: datetime) -> ProgramSummary:
         open_risks=open_risks,
         expiring_evidence=expiring_evidence,
         expiring_exceptions=expiring_exceptions,
+        authorization_alerts=authorization_alerts,
         open_findings=open_findings,
     )

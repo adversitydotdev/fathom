@@ -2691,7 +2691,7 @@ export interface components {
         Envelope: {
             type: string;
             id: string;
-            /** @description RFC 0001 §6.2. This deployment stamps 0.1.0 on writes; library pulls may return 0.2.x. */
+            /** @description RFC 0001 §6.2. This deployment stamps 0.3.0 on writes; library pulls may return 0.2.x. */
             spec_version: string;
             /** Format: date-time */
             created: string;
@@ -3034,7 +3034,9 @@ export interface components {
                 /** Format: date */
                 authorized: string;
                 /** Format: date */
-                expires: string;
+                expires?: string;
+                /** Format: date */
+                review_by?: string;
             };
         };
         SystemWrite: {
@@ -3084,8 +3086,10 @@ export interface components {
             open_risks?: number;
             /** @description Evidence whose `valid_until` is within 30 days of `at`. */
             expiring_evidence?: number;
-            /** @description Exceptions whose `expires` is within 30 days of `at`. */
+            /** @description Exceptions whose `expires` is within the 30-day horizon of `at` or has passed. */
             expiring_exceptions?: number;
+            /** @description Subservice leveraged authorizations whose `review_by` or `expires` is within the 30-day horizon of `at` or has passed. */
+            authorization_alerts?: number;
             /** @description Findings with determination `not-satisfied`. */
             open_findings?: number;
         };

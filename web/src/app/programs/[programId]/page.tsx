@@ -12,6 +12,7 @@ import {
   Paperclip,
   PauseCircle,
   Plug,
+  ShieldAlert,
   Sparkles,
 } from "lucide-react";
 import type { Metadata } from "next";
@@ -232,6 +233,12 @@ export default async function OverviewPage({ params, searchParams }: PageProps<"
                 <Attention icon={FlaskConical} label="Tests not passing" value={summary.failing_tests} href={`${base}/tests${q}`} />
                 <Attention icon={Paperclip} label="Evidence expiring in 30 days" value={summary.expiring_evidence} href={`${base}/evidence${q}`} />
                 <Attention icon={PauseCircle} label="Exceptions expiring in 30 days" value={summary.expiring_exceptions} href={`${base}/exceptions${q}`} />
+                <Attention
+                  icon={ShieldAlert}
+                  label="Leveraged authorization alerts"
+                  value={summary.authorization_alerts ?? 0}
+                  href={`${base}/systems${q}`}
+                />
                 <Attention icon={Gavel} label="Open findings" value={summary.open_findings} href={`${base}/findings${q}`} />
                 <Attention icon={AlertTriangle} label="Open risks" value={summary.open_risks} href={`${base}/risks${q}`} />
                 <Attention icon={Sparkles} label="Agent drafts to review" value={agentDrafts} href={`${base}/controls${q}`} />
