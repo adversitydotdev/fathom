@@ -38,7 +38,7 @@ environments = [
 [tool.uv.sources]
 # The OpenAPI description loader and query validator (RFC 0006) are shared with integrations.
 ogrl-integration = { git = "https://github.com/adversitydotdev/ogrl-integration-sdk", tag = "v0.1.0a12" }
-# v0.4.0 release wheels predate RFC 0001 0.3.0; track ogrl-rs main until republished.
+# v0.4.0 release wheels are misnamed ogrl_rs-0.3.0 (metadata 0.3.0). Pin ==0.4.0 against git until republished.
 ogrl-rs = { git = "https://github.com/adversitydotdev/ogrl-rs", subdirectory = "crates/ogrl-py", rev = "5c48a34e1004e05a47b6488337952b1b54b498a6" }
 
 [project.scripts]
