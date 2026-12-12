@@ -25,12 +25,21 @@ class EffectiveBaseline(BaseModel):
         return cls(**value.__dict__)
 
 
+class ControlGapReason(BaseModel):
+    code: str
+    detail: str
+    implementation_id: str | None = None
+
+
 class ControlStatus(BaseModel):
     control_id: str
     state: str
     implementation_id: str | None = None
     implementation_ids: list[str] = []
+    provider_half_ids: list[str] = []
     failed: list[str] = []
+    reasons: list[ControlGapReason] = []
+    out_of_scope_reason: str | None = None
 
 
 class RequirementCoverage(BaseModel):
@@ -47,11 +56,24 @@ class ProgramStatus(BaseModel):
     requirements: list[RequirementCoverage]
 
     @classmethod
+    def _control(cls, row: status.ControlStatus) -> ControlStatus:
+        return ControlStatus(
+            control_id=row.control_id,
+            state=row.state,
+            implementation_id=row.implementation_id,
+            implementation_ids=row.implementation_ids,
+            provider_half_ids=row.provider_half_ids,
+            failed=row.failed,
+            reasons=[ControlGapReason(**r.__dict__) for r in row.reasons],
+            out_of_scope_reason=row.out_of_scope_reason,
+        )
+
+    @classmethod
     def of(cls, value: status.ProgramStatus) -> "ProgramStatus":
         return cls(
             program_id=value.program_id,
             at=value.at,
-            controls=[ControlStatus(**c.__dict__) for c in value.controls],
+            controls=[cls._control(c) for c in value.controls],
             requirements=[
                 RequirementCoverage(
                     **{**r.__dict__, "unmet_control_ids": r.unmet_control_ids or None}
@@ -86,6 +108,8 @@ class ProgramSummary(BaseModel):
     expiring_exceptions: int
     authorization_alerts: int
     open_findings: int
+    out_of_scope_reasons: dict[str, int] = {}
+    gap_by_reason: dict[str, int] = {}
 
     @classmethod
     def of(cls, value: status.ProgramSummary) -> "ProgramSummary":

@@ -124,6 +124,7 @@ type ControlSpec = {
   params?: Record<string, { label: string; value?: string }>;
   state: ControlState;
   failed?: string[];
+  out_of_scope_reason?: string;
   impl: {
     status: Implementation["status"];
     responsibility: Implementation["responsibility"];
@@ -244,7 +245,7 @@ const specs: ControlSpec[] = [
   },
   {
     slug: "media-sanitization", display: "DAT-04", name: "Media sanitization", family: "Data protection",
-    type: "corrective", frequency: "event-driven", state: "out_of_scope",
+    type: "corrective", frequency: "event-driven", state: "out_of_scope", out_of_scope_reason: "not_applicable",
     statement: "Sanitize media that held customer data before disposal or reuse.",
     impl: { status: "not-applicable", responsibility: "provider", owner: "platform", narrative: "The system has no organization-owned storage media. Cloud media is the subservice provider's responsibility." },
     maps: [[R171 + "03-08-03", "equivalent-to", true], [R53 + "mp-6", "equivalent-to", true]],
@@ -273,7 +274,7 @@ const specs: ControlSpec[] = [
   },
   {
     slug: "physical-access", display: "PHY-01", name: "Physical access", family: "Physical",
-    type: "preventive", frequency: "annual", state: "out_of_scope",
+    type: "preventive", frequency: "annual", state: "out_of_scope", out_of_scope_reason: "org_subservice",
     statement: "Restrict physical access to facilities that house system components.",
     impl: { status: "implemented", responsibility: "subservice", owner: "platform", narrative: "Carried by AWS data centers. See the AWS SOC 2 report in the provider bundle." },
     maps: [[R171 + "03-10-01", "equivalent-to", true], [R53 + "pe-3", "equivalent-to", true]],
@@ -611,7 +612,12 @@ export const sprsReports: Record<string, SprsReport> = {
 export const controlStates = new Map(
   specs.map((s) => [
     `control--${s.slug}`,
-    { state: s.state, failed: s.failed ?? [], implementation_id: implFor(s.slug) },
+    {
+      state: s.state,
+      failed: s.failed ?? [],
+      implementation_id: implFor(s.slug),
+      ...(s.out_of_scope_reason ? { out_of_scope_reason: s.out_of_scope_reason } : {}),
+    },
   ]),
 );
 
