@@ -212,6 +212,29 @@ Pass a bucket you can write to; `deploy` uploads the template to S3 because the 
 
 The password cannot contain a slash, an at-sign, a quote, or a space. The stack name `fathom` is the path on the log groups and the SSM prefix. After rotating the password, deploy again with `DatabasePasswordVersion` set to the new SSM version so the database picks it up.
 
+### Container images and ECR
+
+By default, tasks use `ApiImageTag` and `WebImageTag` (both `latest`). To pin a running revision, set `ApiImageDigest` and/or `WebImageDigest` to the `imageDigest` from ECR (form `sha256:` plus 64 hex digits). When a digest parameter is set, the matching task definitions pull `repository@sha256:...` instead of the tag. Tags are ignored for that container until you clear the digest parameter.
+
+```bash
+DIGEST="$(aws ecr describe-images \
+  --repository-name fathom/api \
+  --image-ids imageTag=1.2.3 \
+  --query 'imageDetails[0].imageDigest' \
+  --output text)"
+
+aws cloudformation deploy \
+  --template-file deploy/aws/template.yaml \
+  --s3-bucket <staging-bucket> \
+  --stack-name fathom \
+  --parameter-overrides "ApiImageDigest=${DIGEST}" \
+  --capabilities CAPABILITY_IAM
+```
+
+`ImageTagMutability` defaults to `MUTABLE` on both repositories. Set it to `IMMUTABLE` only when you are ready to publish versioned tags; immutable repositories reject pushes that overwrite an existing tag (including `latest`).
+
+Each repository lifecycle rule keeps only the last 10 images and expires older ones regardless of tags. A stack that pins a digest still references that image bytes in ECR; if that image is no longer among the 10 most recent pushes, lifecycle can delete it and the next task start fails the pull. Plan retention or push cadence before relying on digest pins in production.
+
 ### Optional customer-managed KMS key (`KmsKeyArn`)
 
 The template parameter `KmsKeyArn` is empty by default and keeps today's AWS-managed encryption. Set it only when creating a new stack. It applies one customer-managed key to the evidence bucket (SSE-KMS with bucket keys), RDS, both ECR repositories, CloudWatch log groups, the RDS Proxy secret, SQS queues, and SecureStrings the task writes under the harness prefix (`FATHOM_KMS_KEY_ID`).
