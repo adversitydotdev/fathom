@@ -84,6 +84,7 @@ class ProgramSummary(BaseModel):
     open_risks: int
     expiring_evidence: int
     expiring_exceptions: int
+    authorization_alerts: int
     open_findings: int
 
     @classmethod

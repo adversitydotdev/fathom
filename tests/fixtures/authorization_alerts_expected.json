@@ -1,0 +1,61 @@
+{
+  "description": "RFC 0001 0.3.0 leveraged-authorization alert cases (shared with Fathom)",
+  "evaluation_date": "2026-11-09",
+  "horizon_days": 30,
+  "cases": [
+    {
+      "name": "no_review_by_or_expires",
+      "authorization": {
+        "identifier": "FR-100",
+        "authorized": "2025-06-01"
+      },
+      "expect_alert": false
+    },
+    {
+      "name": "review_by_within_horizon",
+      "authorization": {
+        "identifier": "FR-200",
+        "authorized": "2025-06-01",
+        "review_by": "2026-12-01"
+      },
+      "expect_alert": true
+    },
+    {
+      "name": "review_by_overdue",
+      "authorization": {
+        "identifier": "FR-201",
+        "authorized": "2025-06-01",
+        "review_by": "2026-10-01"
+      },
+      "expect_alert": true
+    },
+    {
+      "name": "expires_within_horizon",
+      "authorization": {
+        "identifier": "FR-300",
+        "authorized": "2025-06-01",
+        "expires": "2026-12-05"
+      },
+      "expect_alert": true
+    },
+    {
+      "name": "expires_past_does_not_change_status",
+      "authorization": {
+        "identifier": "FR-301",
+        "authorized": "2025-06-01",
+        "expires": "2026-01-01"
+      },
+      "expect_alert": true
+    },
+    {
+      "name": "far_future_dates",
+      "authorization": {
+        "identifier": "FR-400",
+        "authorized": "2025-06-01",
+        "review_by": "2027-06-01",
+        "expires": "2027-12-01"
+      },
+      "expect_alert": false
+    }
+  ]
+}
