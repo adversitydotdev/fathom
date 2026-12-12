@@ -5666,6 +5666,27 @@ components:
         open_findings:
           type: integer
           description: Findings with determination `not-satisfied`.
+        out_of_scope_reasons:
+          type: object
+          description: Counts of out-of-scope controls by reason (`not_applicable`, `org_customer`, `org_subservice`, `mixed`).
+          additionalProperties:
+            type: integer
+        gap_by_reason:
+          type: object
+          description: Counts of structured gap reasons across gap controls (RFC 0001 section 8).
+          additionalProperties:
+            type: integer
+    ControlGapReason:
+      type: object
+      required: [code, detail]
+      properties:
+        implementation_id:
+          type: string
+        code:
+          type: string
+          description: One of `no-implementation`, `planned`, `failing-test`, `missing-test-result`, `no-evidence`, `unresolved-parameter`, `provider-half`.
+        detail:
+          type: string
     ControlState:
       type: string
       enum: [met, gap, waived, out_of_scope]
@@ -5683,11 +5704,27 @@ components:
           $ref: "#/components/schemas/ControlState"
         implementation_id:
           type: string
+        implementation_ids:
+          type: array
+          items:
+            type: string
+        provider_half_ids:
+          type: array
+          items:
+            type: string
         failed:
           type: array
           description: Which section 8 condition failed. Empty when state is met.
           items:
             type: string
+        reasons:
+          type: array
+          description: RFC 0001 section 8 gap reason codes for each entry in `failed` when state is `gap`.
+          items:
+            $ref: "#/components/schemas/ControlGapReason"
+        out_of_scope_reason:
+          type: string
+          description: Present when state is `out_of_scope` (`not_applicable`, `org_customer`, `org_subservice`, or `mixed`).
     RequirementCoverage:
       type: object
       required: [requirement_id, state]

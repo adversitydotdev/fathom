@@ -3092,6 +3092,20 @@ export interface components {
             authorization_alerts?: number;
             /** @description Findings with determination `not-satisfied`. */
             open_findings?: number;
+            /** @description Counts of out-of-scope controls by reason (`not_applicable`, `org_customer`, `org_subservice`, `mixed`). */
+            out_of_scope_reasons?: {
+                [key: string]: number;
+            };
+            /** @description Counts of structured gap reasons across gap controls (RFC 0001 section 8). */
+            gap_by_reason?: {
+                [key: string]: number;
+            };
+        };
+        ControlGapReason: {
+            implementation_id?: string;
+            /** @description One of `no-implementation`, `planned`, `failing-test`, `missing-test-result`, `no-evidence`, `unresolved-parameter`, `provider-half`. */
+            code: string;
+            detail: string;
         };
         /** @enum {string} */
         ControlState: "met" | "gap" | "waived" | "out_of_scope";
@@ -3104,8 +3118,14 @@ export interface components {
             control_id: string;
             state: components["schemas"]["ControlState"];
             implementation_id?: string;
+            implementation_ids?: string[];
+            provider_half_ids?: string[];
             /** @description Which section 8 condition failed. Empty when state is met. */
             failed?: string[];
+            /** @description RFC 0001 section 8 gap reason codes for each entry in `failed` when state is `gap`. */
+            reasons?: components["schemas"]["ControlGapReason"][];
+            /** @description Present when state is `out_of_scope` (`not_applicable`, `org_customer`, `org_subservice`, or `mixed`). */
+            out_of_scope_reason?: string;
         };
         RequirementCoverage: {
             requirement_id: string;

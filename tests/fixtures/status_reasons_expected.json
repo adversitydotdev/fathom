@@ -1,0 +1,55 @@
+{
+  "description": "RFC 0001 section 8 out_of_scope and gap reason codes (parity with ogrl-rs crates/ogrl-core/tests/conformance.rs)",
+  "evaluation": "2026-11-09T00:00:00Z",
+  "program_id": "program--com.acme.p",
+  "cases": [
+    {
+      "name": "out_of_scope_reason_breakdown",
+      "expect_controls": {
+        "control--ogrl-ac-01": {
+          "state": "out_of_scope",
+          "out_of_scope_reason": "org_customer"
+        },
+        "control--ogrl-ac-02": {
+          "state": "out_of_scope",
+          "out_of_scope_reason": "not_applicable"
+        }
+      },
+      "expect_summary": {
+        "out_of_scope_reasons": {
+          "not_applicable": 1,
+          "org_customer": 1,
+          "org_subservice": 0,
+          "mixed": 0
+        }
+      }
+    },
+    {
+      "name": "mixed_out_of_scope",
+      "expect_controls": {
+        "control--ogrl-ac-01": {
+          "state": "out_of_scope",
+          "out_of_scope_reason": "mixed"
+        }
+      }
+    },
+    {
+      "name": "gap_no_implementation",
+      "expect_controls": {
+        "control--ogrl-ac-01": {
+          "state": "gap",
+          "reason_codes": ["no-implementation"]
+        }
+      }
+    },
+    {
+      "name": "gap_planned",
+      "expect_controls": {
+        "control--ogrl-ac-01": {
+          "state": "gap",
+          "reason_codes_include": ["planned"]
+        }
+      }
+    }
+  ]
+}

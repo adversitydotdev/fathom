@@ -46,7 +46,13 @@ export function programStatus(programId: string, at: string | null, frameworkId:
   const controls: ControlStatus[] = controlRefs.map((control_id) => {
     const s = db.controlStates.get(control_id);
     return s
-      ? { control_id, state: s.state, implementation_id: s.implementation_id, failed: s.failed }
+      ? {
+          control_id,
+          state: s.state,
+          implementation_id: s.implementation_id,
+          failed: s.failed,
+          ...(s.out_of_scope_reason ? { out_of_scope_reason: s.out_of_scope_reason } : {}),
+        }
       : { control_id, state: "gap", failed: ["No implementation for this system"] };
   });
   const stateOf = new Map(controls.map((c) => [c.control_id, c.state]));

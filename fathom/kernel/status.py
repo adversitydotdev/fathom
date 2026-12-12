@@ -5,6 +5,7 @@ the objects and the instant. Nothing here stores `met`, `gap`, `waived`, or
 `out_of_scope`; the API returns these values and clients render them.
 """
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
@@ -18,6 +19,7 @@ from fathom.kernel.models import (
     Evidence,
     Implementation,
     Mapping,
+    Party,
     Program,
     Test,
 )
@@ -28,6 +30,26 @@ MET, GAP, WAIVED, OUT_OF_SCOPE = "met", "gap", "waived", "out_of_scope"
 COVERED, CONTRIBUTION, UNMAPPED = "covered", "contribution", "unmapped"
 JOINING = frozenset({"equal-to", "equivalent-to", "subset-of"})
 
+OOS_NOT_APPLICABLE = "not_applicable"
+OOS_ORG_CUSTOMER = "org_customer"
+OOS_ORG_SUBSERVICE = "org_subservice"
+OOS_MIXED = "mixed"
+
+GAP_NO_IMPLEMENTATION = "no-implementation"
+GAP_PLANNED = "planned"
+GAP_FAILING_TEST = "failing-test"
+GAP_MISSING_TEST_RESULT = "missing-test-result"
+GAP_NO_EVIDENCE = "no-evidence"
+GAP_UNRESOLVED_PARAMETER = "unresolved-parameter"
+GAP_PROVIDER_HALF = "provider-half"
+
+
+@dataclass
+class ControlGapReason:
+    code: str
+    detail: str
+    implementation_id: str | None = None
+
 
 @dataclass
 class ControlStatus:
@@ -35,7 +57,10 @@ class ControlStatus:
     state: str
     implementation_id: str | None = None
     failed: list[str] = field(default_factory=list)
+    reasons: list[ControlGapReason] = field(default_factory=list)
     implementation_ids: list[str] = field(default_factory=list)
+    provider_half_ids: list[str] = field(default_factory=list)
+    out_of_scope_reason: str | None = None
 
 
 @dataclass
@@ -62,6 +87,81 @@ class Evaluation:
     provider_halves: list[Implementation]
 
 
+def _gap_reason_code(detail: str) -> str:
+    if detail.startswith("no implementation on") or (
+        detail.startswith("control ") and detail.endswith("is not loaded")
+    ):
+        return GAP_NO_IMPLEMENTATION
+    if detail.startswith("provider's half"):
+        return GAP_PROVIDER_HALF
+    if "organization's implementation is missing" in detail:
+        return GAP_NO_IMPLEMENTATION
+    if ": status is planned" in detail:
+        return GAP_PLANNED
+    if ": parameter " in detail and " has no value" in detail:
+        return GAP_UNRESOLVED_PARAMETER
+    if " has no result for " in detail:
+        return GAP_MISSING_TEST_RESULT
+    if (
+        "has no unexpired evidence" in detail
+        or ("evidence " in detail and "is expired, revoked, or incomplete" in detail)
+        or (": evidence " in detail and " has expired" in detail)
+    ):
+        return GAP_NO_EVIDENCE
+    if "current result" in detail and (" is fail" in detail or " is error" in detail):
+        return GAP_FAILING_TEST
+    if (
+        "is no longer valid" in detail
+        or "is older than its" in detail
+        or "no methodology has been defined" in detail
+    ):
+        return GAP_FAILING_TEST
+    if ": status is " in detail:
+        return GAP_PLANNED
+    return GAP_FAILING_TEST
+
+
+def _gap_reason_implementation_id(detail: str, code: str) -> str | None:
+    if code == GAP_NO_IMPLEMENTATION and (
+        detail.startswith("no implementation on") or detail.startswith("control ")
+    ):
+        return None
+    if code == GAP_PROVIDER_HALF:
+        rest = detail.removeprefix("provider's half ")
+        return rest.split(":", 1)[0].strip()
+    if ": " in detail:
+        head, _ = detail.split(": ", 1)
+        if not head.startswith("test "):
+            return head
+    if " for " in detail:
+        return detail.rsplit(" for ", 1)[-1]
+    return None
+
+
+def gap_reasons_for_failures(failed: Iterable[str]) -> list[ControlGapReason]:
+    reasons: list[ControlGapReason] = []
+    for detail in failed:
+        code = _gap_reason_code(detail)
+        reasons.append(
+            ControlGapReason(
+                code=code,
+                detail=detail,
+                implementation_id=_gap_reason_implementation_id(detail, code),
+            )
+        )
+    return reasons
+
+
+def subservice_delegation_label(graph: Graph, implementation_id: str) -> str | None:
+    impl = graph.implementation(implementation_id)
+    if impl is None or impl.responsibility != "subservice" or not impl.subservice_ref:
+        return None
+    party = graph.typed(impl.subservice_ref, Party)
+    if party is None:
+        return None
+    return f"delegated to {party.name}"
+
+
 class Evaluator:
     def __init__(self, graph: Graph, program: Program, at: datetime) -> None:
         self.graph = graph
@@ -78,6 +178,9 @@ class Evaluator:
         self.system_id = program.system_ref
         self.component_ids = list(system.component_refs or []) if system else []
         self._control_status: dict[str, ControlStatus] = {}
+
+    def row_is_provider(self, implementation: Implementation) -> bool:
+        return implementation.is_provider or implementation.id in self.graph.provider_ids
 
     # --- mappings --------------------------------------------------------------------
 
@@ -246,12 +349,12 @@ class Evaluator:
         failures: list[str] = []
         if impl.status != "implemented":
             failures.append(f"{impl.id}: status is {impl.status}")
-        if impl.is_provider and impl.responsibility in ("shared", "customer"):
+        if self.row_is_provider(impl) and impl.responsibility in ("shared", "customer"):
             failures.append(
                 f"{impl.id}: provider responsibility is {impl.responsibility}; "
                 "the organization's implementation is missing"
             )
-        if not impl.is_provider and impl.responsibility in ("customer", "subservice"):
+        if not self.row_is_provider(impl) and impl.responsibility == "customer":
             failures.append(
                 f"{impl.id}: responsibility {impl.responsibility} is not the organization's"
             )
@@ -277,11 +380,28 @@ class Evaluator:
             for e in self.graph.exceptions_by_implementation.get(impl.id, [])
         )
 
-    @staticmethod
-    def out_of_scope(impl: Implementation) -> bool:
+    @classmethod
+    def out_of_scope(cls, impl: Implementation) -> bool:
         return impl.status == "not-applicable" or (
             not impl.is_provider and impl.responsibility in ("customer", "subservice")
         )
+
+    @classmethod
+    def row_out_of_scope_reason(cls, impl: Implementation) -> str | None:
+        if impl.status == "not-applicable":
+            return OOS_NOT_APPLICABLE
+        if not impl.is_provider and impl.responsibility == "customer":
+            return OOS_ORG_CUSTOMER
+        if not impl.is_provider and impl.responsibility == "subservice":
+            return OOS_ORG_SUBSERVICE
+        return None
+
+    @classmethod
+    def combined_out_of_scope_reason(cls, rows: list[Implementation]) -> str:
+        reasons = {r for row in rows if (r := cls.row_out_of_scope_reason(row))}
+        if len(reasons) == 1:
+            return next(iter(reasons))
+        return OOS_MIXED
 
     def control_status(self, control_id: str) -> ControlStatus:
         if control_id in self._control_status:
@@ -293,24 +413,70 @@ class Evaluator:
     def _compute(self, control_id: str) -> ControlStatus:
         control = self.graph.control(control_id)
         if control is None:
-            return ControlStatus(control_id, GAP, failed=[f"control {control_id} is not loaded"])
+            failed = [f"control {control_id} is not loaded"]
+            return ControlStatus(
+                control_id,
+                GAP,
+                failed=failed,
+                reasons=gap_reasons_for_failures(failed),
+            )
         evaluation = self.under_evaluation(control_id)
         rows = evaluation.implementations
         if not rows:
+            failed = ["no implementation on the system or its components"]
             return ControlStatus(
-                control_id, GAP, failed=["no implementation on the system or its components"]
+                control_id,
+                GAP,
+                failed=failed,
+                reasons=gap_reasons_for_failures(failed),
             )
-        primary = rows[0].id
-        all_ids = [i.id for i in rows]
-        failures = [f for impl in rows for f in self.implementation_failures(control, impl)]
+        sorted_rows = sorted(rows, key=lambda i: i.id)
+        primary = sorted_rows[0].id
+        all_ids = [i.id for i in sorted_rows]
+        half_ids = sorted(i.id for i in evaluation.provider_halves)
+        failures = [f for impl in sorted_rows for f in self.implementation_failures(control, impl)]
         halves = [f for half in evaluation.provider_halves for f in self.half_failures(half)]
         if not failures and not halves:
-            return ControlStatus(control_id, MET, primary, [], all_ids)
-        if all(self.waived(i) for i in rows):
-            return ControlStatus(control_id, WAIVED, primary, [], all_ids)
-        if all(self.out_of_scope(i) for i in rows):
-            return ControlStatus(control_id, OUT_OF_SCOPE, primary, [], all_ids)
-        return ControlStatus(control_id, GAP, primary, failures + halves, all_ids)
+            return ControlStatus(
+                control_id,
+                MET,
+                primary,
+                [],
+                [],
+                all_ids,
+                half_ids,
+            )
+        if all(self.waived(i) for i in sorted_rows):
+            return ControlStatus(
+                control_id,
+                WAIVED,
+                primary,
+                [],
+                [],
+                all_ids,
+                half_ids,
+            )
+        if all(self.out_of_scope(i) for i in sorted_rows):
+            return ControlStatus(
+                control_id,
+                OUT_OF_SCOPE,
+                primary,
+                [],
+                [],
+                all_ids,
+                half_ids,
+                self.combined_out_of_scope_reason(sorted_rows),
+            )
+        failed = failures + halves
+        return ControlStatus(
+            control_id,
+            GAP,
+            primary,
+            failed,
+            gap_reasons_for_failures(failed),
+            all_ids,
+            half_ids,
+        )
 
     # --- requirement coverage ------------------------------------------------------------
 
@@ -405,6 +571,8 @@ class ProgramSummary:
     expiring_exceptions: int
     authorization_alerts: int
     open_findings: int
+    out_of_scope_reasons: dict[str, int] = field(default_factory=dict)
+    gap_by_reason: dict[str, int] = field(default_factory=dict)
 
 
 def findings_in_force(graph: Graph, system_id: str, at: datetime) -> list:
@@ -423,14 +591,39 @@ def summarize(graph: Graph, program: Program, at: datetime) -> ProgramSummary:
     evaluator = Evaluator(graph, program, at)
     status = evaluator.evaluate()
     control_counts = {MET: 0, GAP: 0, WAIVED: 0, OUT_OF_SCOPE: 0}
+    oos_reasons = {
+        OOS_NOT_APPLICABLE: 0,
+        OOS_ORG_CUSTOMER: 0,
+        OOS_ORG_SUBSERVICE: 0,
+        OOS_MIXED: 0,
+    }
+    gap_by_reason = {
+        code: 0
+        for code in (
+            GAP_NO_IMPLEMENTATION,
+            GAP_PLANNED,
+            GAP_FAILING_TEST,
+            GAP_MISSING_TEST_RESULT,
+            GAP_NO_EVIDENCE,
+            GAP_UNRESOLVED_PARAMETER,
+            GAP_PROVIDER_HALF,
+        )
+    }
     for c in status.controls:
         control_counts[c.state] += 1
+        if c.state == OUT_OF_SCOPE and c.out_of_scope_reason:
+            oos_reasons[c.out_of_scope_reason] = oos_reasons.get(c.out_of_scope_reason, 0) + 1
+        if c.state == GAP:
+            for reason in c.reasons:
+                gap_by_reason[reason.code] = gap_by_reason.get(reason.code, 0) + 1
     requirement_counts = {COVERED: 0, CONTRIBUTION: 0, UNMAPPED: 0, GAP: 0}
     for r in status.requirements:
         requirement_counts[r.state] += 1
 
     horizon = evaluator.date + timedelta(days=30)
-    implementations = {i for c in status.controls for i in c.implementation_ids}
+    implementations = {
+        i for c in status.controls for i in (*c.implementation_ids, *c.provider_half_ids)
+    }
     failing = 0
     for control_id in evaluator.baseline.control_ids:
         for test in graph.tests_by_control.get(control_id, []):
@@ -492,4 +685,6 @@ def summarize(graph: Graph, program: Program, at: datetime) -> ProgramSummary:
         expiring_exceptions=expiring_exceptions,
         authorization_alerts=authorization_alerts,
         open_findings=open_findings,
+        out_of_scope_reasons=oos_reasons,
+        gap_by_reason=gap_by_reason,
     )

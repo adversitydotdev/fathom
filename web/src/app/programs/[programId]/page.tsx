@@ -41,6 +41,7 @@ import {
   getSystemGaps,
 } from "@/lib/data";
 import { createdByAgent } from "@/lib/agents";
+import { OUT_OF_SCOPE_NEEDS_ATTENTION, outOfScopeReasonLabel } from "@/lib/control-status-labels";
 import { isoDate, percent } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Overview" };
@@ -53,18 +54,20 @@ export default async function OverviewPage({ params, searchParams }: PageProps<"
   const q = atParam ? `?at=${atParam}` : "";
 
   const program = await getProgram(programId);
-  const [summary, sprs, baseline, system, controls, frameworks, gaps, jobs, impls, parties] = await Promise.all([
-    getProgramSummary(programId, instant),
-    getProgramSprs(programId, instant),
-    getBaseline(program.baseline_ref),
-    getSystem(program.system_ref),
-    getControls(),
-    getFrameworks(),
-    getSystemGaps(program.system_ref, instant),
-    getJobs(),
-    getImplementations(program.system_ref),
-    getParties(),
-  ]);
+  const [summary, sprs, baseline, system, controls, frameworks, gaps, jobs, impls, parties, programStatus] =
+    await Promise.all([
+      getProgramSummary(programId, instant),
+      getProgramSprs(programId, instant),
+      getBaseline(program.baseline_ref),
+      getSystem(program.system_ref),
+      getControls(),
+      getFrameworks(),
+      getSystemGaps(program.system_ref, instant),
+      getJobs(),
+      getImplementations(program.system_ref),
+      getParties(),
+      getProgramStatus(programId, instant),
+    ]);
   const coverage = await Promise.all(
     (baseline.framework_refs ?? []).map(async (fw) => {
       const status = await getProgramStatus(programId, instant, fw);
@@ -76,6 +79,12 @@ export default async function OverviewPage({ params, searchParams }: PageProps<"
 
   const controlById = new Map(controls.map((c) => [c.id, c]));
   const programGaps = gaps.gaps.filter((g) => g.program_id === programId);
+  const outOfScopeAttention = programStatus.controls.filter(
+    (row) =>
+      row.state === "out_of_scope" &&
+      row.out_of_scope_reason &&
+      OUT_OF_SCOPE_NEEDS_ATTENTION.has(row.out_of_scope_reason),
+  );
   const agentDrafts = impls.filter((i) => createdByAgent(i.created_by_ref, parties)).length;
   const c = summary.controls;
   const totalControls = c.met + c.gap + c.waived + c.out_of_scope;
@@ -194,9 +203,13 @@ export default async function OverviewPage({ params, searchParams }: PageProps<"
             </CardAction>
           </CardHeader>
           <CardContent>
-            {programGaps.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Every control on the baseline is met, waived, or out of scope.</p>
-            ) : (
+            {programGaps.length === 0 && outOfScopeAttention.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                {c.out_of_scope > 0 && c.gap === 0
+                  ? `No open gaps. ${c.out_of_scope} ${c.out_of_scope === 1 ? "control is" : "controls are"} marked not applicable or otherwise out of scope.`
+                  : "Every control on the baseline is met or waived."}
+              </p>
+            ) : programGaps.length > 0 ? (
               <ul className="-mx-2 divide-y">
                 {programGaps.slice(0, 6).map((g) => {
                   const control = controlById.get(g.control_id);
@@ -217,9 +230,47 @@ export default async function OverviewPage({ params, searchParams }: PageProps<"
                   );
                 })}
               </ul>
+            ) : (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  No open gaps. These out-of-scope controls need a responsibility or labeling review:
+                </p>
+                <ul className="-mx-2 mt-2 divide-y">
+                  {outOfScopeAttention.slice(0, 6).map((row) => {
+                    const control = controlById.get(row.control_id);
+                    const reason = row.out_of_scope_reason!;
+                    return (
+                      <li key={row.control_id}>
+                        <Link
+                          href={`${base}/controls/${row.control_id}${q}`}
+                          className="group grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-3 rounded-md px-2 py-2.5 text-sm transition-colors hover:bg-muted"
+                        >
+                          <span className="font-mono text-xs text-muted-foreground">{control?.display_id}</span>
+                          <span className="min-w-0">
+                            <span className="block truncate font-medium">{control?.name}</span>
+                            <span className="block truncate text-xs text-muted-foreground">
+                              {outOfScopeReasonLabel(reason)}
+                            </span>
+                          </span>
+                          <ChevronRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" aria-hidden />
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
             )}
-            <PanelSequence hrefs={programGaps.map((g) => `${base}/controls/${g.control_id}`)} />
+            <PanelSequence
+              hrefs={
+                programGaps.length > 0
+                  ? programGaps.map((g) => `${base}/controls/${g.control_id}`)
+                  : outOfScopeAttention.map((row) => `${base}/controls/${row.control_id}`)
+              }
+            />
             {programGaps.length > 6 && <p className="pt-2 text-xs text-muted-foreground">+ {programGaps.length - 6} more</p>}
+            {programGaps.length === 0 && outOfScopeAttention.length > 6 && (
+              <p className="pt-2 text-xs text-muted-foreground">+ {outOfScopeAttention.length - 6} more</p>
+            )}
           </CardContent>
         </Card>
 
