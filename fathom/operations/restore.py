@@ -43,6 +43,8 @@ from fathom.renderer.snapshot import BODY_SUFFIX
 
 ALIAS_PREFIX = "blob-alias:"
 
+BODY_TYPES = frozenset({"policy", "procedure"})
+
 
 class RestoreRequest(BaseModel):
     url: str
@@ -278,16 +280,22 @@ class RestoreService:
             }
         )
 
-    async def _bytes(self, snapshot: Snapshot, organization: list[Envelope]) -> list[str]:
-        """Copy evidence bytes and document bodies; report what is missing or does not match."""
-        missing: list[str] = []
+    async def _bytes(
+        self, snapshot: Snapshot, organization: list[Envelope]
+    ) -> list[dict[str, str]]:
+        """Copy evidence bytes and document bodies; report policy and procedure load failures."""
+        missing: list[dict[str, str]] = []
         for obj in organization:
             resource = getattr(obj, "resource", None)
             if resource is None or not resource.uri or resource.digest is None:
                 continue
-            content = await self._find(snapshot, obj, resource.uri)
-            if content is None or bundles.digest(content) != resource.digest.value:
-                missing.append(obj.id)
+            content, reason = await self._load_body(snapshot, obj, resource.uri)
+            if content is not None and bundles.digest(content) != resource.digest.value:
+                content = None
+                reason = "digest-mismatch"
+            if content is None:
+                if obj.type in BODY_TYPES:
+                    missing.append({"id": obj.id, "reason": reason or "missing"})
                 continue
             local = await self._blobs.put(
                 f"{obj.type}/{obj.id}/{resource.digest.value}",
@@ -298,21 +306,28 @@ class RestoreService:
                 await self._store.set_meta(ALIAS_PREFIX + resource.uri, local)
         return missing
 
-    async def _find(self, snapshot: Snapshot, obj: Envelope, uri: str) -> bytes | None:
-        if await self._blobs.get(uri) is not None:
-            return await self._blobs.get(uri)
+    async def _load_body(
+        self, snapshot: Snapshot, obj: Envelope, uri: str
+    ) -> tuple[bytes | None, str | None]:
+        content = await self._blobs.get(uri)
+        if content is not None:
+            return content, None
         if snapshot.root is not None:
             kind, remainder = ids.split(obj.id)
             beside = snapshot.root / kind / f"{remainder}{BODY_SUFFIX}"
             if beside.is_file():
-                return beside.read_bytes()
+                return beside.read_bytes(), None
             if "://" not in uri:
+                root = snapshot.root.resolve()
                 candidate = (snapshot.root / uri).resolve()
-                if snapshot.root.resolve() in candidate.parents and candidate.is_file():
-                    return candidate.read_bytes()
+                if root not in candidate.parents and candidate != root:
+                    return None, "escapes-root"
+                if candidate.is_file():
+                    return candidate.read_bytes(), None
+                return None, "missing"
         if "://" in uri:
             try:
-                return await self._fetcher.fetch(uri)
+                return await self._fetcher.fetch(uri), None
             except ValueError:
-                return None
-        return None
+                return None, "missing"
+        return None, "missing"
