@@ -597,15 +597,18 @@ def summarize(graph: Graph, program: Program, at: datetime) -> ProgramSummary:
         OOS_ORG_SUBSERVICE: 0,
         OOS_MIXED: 0,
     }
-    gap_by_reason = {code: 0 for code in (
-        GAP_NO_IMPLEMENTATION,
-        GAP_PLANNED,
-        GAP_FAILING_TEST,
-        GAP_MISSING_TEST_RESULT,
-        GAP_NO_EVIDENCE,
-        GAP_UNRESOLVED_PARAMETER,
-        GAP_PROVIDER_HALF,
-    )}
+    gap_by_reason = {
+        code: 0
+        for code in (
+            GAP_NO_IMPLEMENTATION,
+            GAP_PLANNED,
+            GAP_FAILING_TEST,
+            GAP_MISSING_TEST_RESULT,
+            GAP_NO_EVIDENCE,
+            GAP_UNRESOLVED_PARAMETER,
+            GAP_PROVIDER_HALF,
+        )
+    }
     for c in status.controls:
         control_counts[c.state] += 1
         if c.state == OUT_OF_SCOPE and c.out_of_scope_reason:
@@ -619,9 +622,7 @@ def summarize(graph: Graph, program: Program, at: datetime) -> ProgramSummary:
 
     horizon = evaluator.date + timedelta(days=30)
     implementations = {
-        i
-        for c in status.controls
-        for i in (*c.implementation_ids, *c.provider_half_ids)
+        i for c in status.controls for i in (*c.implementation_ids, *c.provider_half_ids)
     }
     failing = 0
     for control_id in evaluator.baseline.control_ids:
