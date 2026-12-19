@@ -106,13 +106,14 @@ export function EnableTemplateButton({ integrationId, name, label }: { integrati
       </span>
     );
   }
+  // Fragment: the error takes its own full-width line in the parent's wrapping row,
+  // so a long API message never squeezes out the template name.
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5">
-      {state.error && <span className="text-xs text-gap-ink">{state.error}</span>}
+    <>
       <LoadingButton
         variant="outline"
         size="sm"
-        className="h-7 px-2.5 text-xs"
+        className="h-7 shrink-0 px-2.5 text-xs"
         loading={pending}
         disabled={pending}
         aria-label={`Enable ${label}`}
@@ -120,7 +121,12 @@ export function EnableTemplateButton({ integrationId, name, label }: { integrati
       >
         Enable
       </LoadingButton>
-    </span>
+      {state.error && (
+        <p role="alert" className="basis-full text-xs break-words text-gap-ink">
+          {state.error}
+        </p>
+      )}
+    </>
   );
 }
 

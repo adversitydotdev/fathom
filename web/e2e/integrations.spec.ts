@@ -148,3 +148,17 @@ test("install, roll back a version, and apply a template update", async ({ page 
   await updates.getByRole("button", { name: "Apply update to Privileged groups require phishing-resistant MFA" }).click();
   await expect(okta.getByLabel("Okta template updates")).toHaveCount(0);
 });
+
+test("enabling a template with dangling refs shows the error under the template", async ({ page, shot }) => {
+  await page.goto(PAGE);
+  const github = page.getByRole("region", { name: "Installed integrations" }).getByRole("article", { name: "GitHub" });
+  await github.getByRole("button", { name: "Enable No open secret scanning alerts" }).click();
+  const alert = github.getByRole("alert");
+  await expect(alert).toContainText("control--ogrl-ia-02 does not resolve");
+  await expect(github.getByText("No open secret scanning alerts")).toBeVisible();
+  const card = await github.boundingBox();
+  const box = await alert.boundingBox();
+  expect(box!.x + box!.width).toBeLessThanOrEqual(card!.x + card!.width);
+  await github.scrollIntoViewIfNeeded();
+  await shot("integration-template-error");
+});

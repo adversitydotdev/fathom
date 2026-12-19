@@ -320,8 +320,8 @@ export default async function IntegrationsPage({
                       Test templates
                     </span>
                     {i.templates.map((t) => (
-                      <div key={t.name} className="flex items-center justify-between gap-3">
-                        <div className="min-w-0">
+                      <div key={t.name} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                        <div className="min-w-0 flex-1">
                           <div className="truncate text-sm">{t.test_name ?? t.name}</div>
                           <div className="truncate font-mono text-[11px] text-muted-foreground">
                             {t.runner} · fulfills {t.fulfills_ref ?? "—"}
