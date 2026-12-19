@@ -126,7 +126,7 @@ class DirectoryLibrary:
 class GitLibrary:
     """A git repository of this project. `version` resolves through a tag.
 
-    The tag is `library-v{version}` or `v{version}`. `commit` is any revision
+    The tag is `library-v{version}`, `v{version}`, or bare `{version}`. `commit` is any revision
     git can name. The checkout is a temporary worktree of the `library/` tree.
     """
 
@@ -150,7 +150,7 @@ class GitLibrary:
         await self._git("clone", "--quiet", "--no-checkout", self._repository, str(target))
         revision = commit
         if revision is None and version:
-            for tag in (f"library-v{version}", f"v{version}"):
+            for tag in (f"library-v{version}", f"v{version}", version):
                 try:
                     revision = await self._git("rev-parse", f"{tag}^{{commit}}", cwd=target)
                     break

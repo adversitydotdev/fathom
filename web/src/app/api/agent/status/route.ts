@@ -4,7 +4,7 @@ export async function GET(): Promise<Response> {
   if (apiMocking) {
     return Response.json({
       enabled: true,
-      model: "anthropic:claude-sonnet-4-5",
+      model: "anthropic:claude-opus-5-5",
       provider: "anthropic",
       actor_id: "party--compliance-agent",
       hint: null,

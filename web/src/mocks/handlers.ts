@@ -364,6 +364,11 @@ export const handlers = [
     const integration = db.integrations.find((i) => i.id === params.id);
     const template = integration?.templates.find((t) => t.name === params.name);
     if (!integration || !template) return notFound();
+    const dangling = [
+      template.control_ref && !db.controls.some((c) => c.id === template.control_ref) && `/control_ref: ${template.control_ref} does not resolve`,
+      template.fulfills_ref && !db.tests.some((t) => t.id === template.fulfills_ref) && `/fulfills_ref: ${template.fulfills_ref} does not resolve`,
+    ].filter(Boolean);
+    if (dangling.length) return problem(400, "bad-request", "Bad Request", dangling.join("; "));
     const now = new Date().toISOString();
     const test: Test = {
       type: "test",

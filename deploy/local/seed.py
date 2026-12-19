@@ -2,7 +2,7 @@
 # ruff: noqa: E501
 """Idempotent local development seeder for the Fathom Docker Compose stack.
 
-Pulls `ogrl-library` (default v0.4.1) and populates a starter organization ("Acme Platform")
+Pulls `ogrl-library` (default v0.5.0) and populates a starter organization ("Acme Platform")
 with two live programs (NIST 800-171 r3 & SOC 2), implementations, results,
 evidence, risks, an exception, a finding, policies, and procedures so the UI
 opens straight into real Postgres + ogrl-rs kernel data.
@@ -24,7 +24,7 @@ from datetime import UTC, datetime, timedelta
 
 API = os.environ.get("FATHOM_API_ORIGIN", "http://api:8080").rstrip("/")
 TOKEN = os.environ.get("FATHOM_API_TOKEN", "fathom_pat_local_dev_admin")
-LIB_VERSION = os.environ.get("FATHOM_SEED_LIBRARY_VERSION", "0.4.1")
+LIB_VERSION = os.environ.get("FATHOM_SEED_LIBRARY_VERSION", "0.5.0")
 LIB_COMMIT = os.environ.get("FATHOM_SEED_LIBRARY_COMMIT")
 
 
@@ -121,21 +121,21 @@ def iso_ts(offset: int) -> str:
 INTEGRATIONS = [
     (
         "dev.adversity.okta",
-        "0.1.4",
-        "https://github.com/adversitydotdev/ogrl-okta/releases/download/v0.1.4/dev.adversity.okta-0.1.4.tar.gz",
-        "d6d6a16eed701c58d2dc6bcabeb51c81ca1220515a7afbe295c79424802e8a95",
+        "0.1.5",
+        "https://github.com/adversitydotdev/fathom-okta/releases/download/v0.1.5/dev.adversity.okta-0.1.5.tar.gz",
+        "d0b3655827b32718496f69f65a50376f4fc0a4d9da46bd138e00b8d405bf5096",
     ),
     (
         "dev.adversity.aws",
-        "0.3.0",
-        "https://github.com/adversitydotdev/ogrl-aws/releases/download/v0.3.0/dev.adversity.aws-0.3.0.tar.gz",
-        "13dd1dd94be32c7e75c762adbc0c4b42956d664d5ca5b8fc2ff1e10b83d66033",
+        "0.4.1",
+        "https://github.com/adversitydotdev/fathom-aws/releases/download/v0.4.1/dev.adversity.aws-0.4.1.tar.gz",
+        "099f579413726de97f0fb9037eff0063f1cba50f8bce0ffebf0673dffcbb2235",
     ),
     (
         "dev.adversity.github",
-        "0.1.2",
-        "https://github.com/adversitydotdev/ogrl-github/releases/download/v0.1.2/dev.adversity.github-0.1.2.tar.gz",
-        "d5542667c8f5a35c4551f1e5864c79967597d28bfb6dcbf1849b1fbc06658f8e",
+        "0.1.3",
+        "https://github.com/adversitydotdev/fathom-github/releases/download/v0.1.3/dev.adversity.github-0.1.3.tar.gz",
+        "ccba973b6b1528773f74cb76d1306bcec479977d05cb7706e8491744a9de2a91",
     ),
 ]
 

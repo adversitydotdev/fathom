@@ -783,6 +783,8 @@ export const integrations: Integration[] = [
     checks: [{ name: "branch-protection", version: 1, check: `${GITHUB}/branch-protection@1`, sources: [`${GITHUB}/repositories@1`, `${GITHUB}/rulesets@1`] }],
     templates: [
       { name: "change-control", fulfills_ref: "test--change-review-enforced", test_name: "Production branches require review and passing checks", control_ref: "control--change-control", runner: "integration" },
+      // Dangling refs, as in a release built against an older library: enabling it fails.
+      { name: "secret-hygiene", fulfills_ref: "test--ogrl-ia-02-secret-hygiene", test_name: "No open secret scanning alerts", control_ref: "control--ogrl-ia-02", runner: "integration" },
     ],
   },
 ];

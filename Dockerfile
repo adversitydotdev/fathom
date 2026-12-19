@@ -1,5 +1,5 @@
 # Multi-stage production image for `fathom` (API + job worker; RFC 0003 §2 & §9).
-# Uses the prebuilt `ogrl-rs` manylinux wheel from `uv.lock` — no Rust compiler needed.
+# `ogrl-rs` is pinned to git in `uv.lock`; maturin fetches Rust, build-essential supplies the linker.
 
 FROM ghcr.io/astral-sh/uv:0.7-python3.13-bookworm-slim AS builder
 
@@ -7,9 +7,10 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_PYTHON_DOWNLOADS=0
 
-# git: ogrl-integration (the integration SDK) is a git dependency until it is on PyPI.
+# git: ogrl-integration and ogrl-rs are git dependencies until republished.
+# build-essential: C linker for building ogrl-rs from source.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends git ca-certificates \
+    && apt-get install -y --no-install-recommends git ca-certificates build-essential \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
