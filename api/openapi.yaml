@@ -3286,6 +3286,34 @@ paths:
           $ref: "#/components/responses/NotFound"
         "412":
           $ref: "#/components/responses/PreconditionFailed"
+  /integrations/registry:
+    get:
+      tags: [Integrations]
+      operationId: getIntegrationRegistry
+      summary: Integrations in the registry, with the version to install or update to.
+      description: >-
+        RFC 0005 section 4. Reads the registry index (`FATHOM_INTEGRATION_REGISTRY`, cached;
+        `refresh` re-reads it). For each integration, `offered` is the newest version whose
+        `library` range admits the pinned library version; install it with
+        `POST /integrations` using its `url` and `digest`.
+      parameters:
+        - name: refresh
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: The registry's integrations.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntegrationRegistry"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /integrations/{id}:
     get:
       tags: [Integrations]
@@ -4393,6 +4421,60 @@ components:
             $ref: "#/components/schemas/Job"
         page:
           $ref: "#/components/schemas/Page"
+    RegistryOffer:
+      type: object
+      required: [version, url, digest]
+      properties:
+        version:
+          type: string
+        url:
+          type: string
+        digest:
+          type: string
+        library:
+          type: string
+          description: ogrl-library versions this release's templates target.
+        published:
+          type: string
+    RegistryEntry:
+      type: object
+      required: [id, name, publisher, update]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        publisher:
+          type: string
+        description:
+          type: string
+        repository:
+          type: string
+        installed:
+          type: string
+          description: The enabled version, when installed.
+        newest:
+          type: string
+          description: The newest listed version, compatible with the pinned library or not.
+        offered:
+          $ref: "#/components/schemas/RegistryOffer"
+        update:
+          type: boolean
+          description: "`offered` is newer than `installed`."
+    IntegrationRegistry:
+      type: object
+      required: [data]
+      properties:
+        commit:
+          type: string
+          description: The registry revision read.
+        library:
+          type: string
+          description: The pinned library version offers were chosen for.
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/RegistryEntry"
     Integration:
       type: object
       description: An installed integration package (RFC 0005 section 3).
@@ -4515,6 +4597,26 @@ components:
                 type: string
               runner:
                 type: string
+              unresolved:
+                type: array
+                description: >-
+                  Refs that do not resolve against the pinned library; enabling the template
+                  fails until they do. `replaced_by` names the successor when the library
+                  renamed the id, which an update of the integration should use.
+                items:
+                  type: object
+                  required: [field, id]
+                  properties:
+                    field:
+                      type: string
+                      enum: [control_ref, fulfills_ref]
+                    id:
+                      type: string
+                    replaced_by:
+                      type: string
+        library:
+          type: string
+          description: ogrl-library versions the templates target (manifest `library`, RFC 0005 section 3).
         query_model:
           type: string
           enum: [openapi, smithy]

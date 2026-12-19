@@ -39,6 +39,9 @@ def register(registrar: Registrar, c: Container) -> None:
     async def list_integrations(principal: CurrentPrincipal):
         return {"data": await s.list_integrations(principal)}
 
+    async def get_registry(principal: CurrentPrincipal, refresh: bool = False):
+        return await s.registry(principal, refresh)
+
     async def get_integration(id: str, principal: CurrentPrincipal):
         return await s.get_integration(principal, id)
 
@@ -80,6 +83,7 @@ def register(registrar: Registrar, c: Container) -> None:
     registrar.handle(i.LIST_TEMPLATE_UPDATES, template_updates)
     registrar.handle(i.APPLY_TEMPLATE_UPDATE, apply_update)
     registrar.handle(i.LIST_INTEGRATIONS, list_integrations)
+    registrar.handle(i.GET_REGISTRY, get_registry)  # before /integrations/{id}
     registrar.handle(i.GET_INTEGRATION, get_integration)
     registrar.handle(i.ENABLE_TEMPLATE, enable_template)
 

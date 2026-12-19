@@ -82,6 +82,7 @@ from fathom.adapters.blobs import FileBlobs
 from fathom.adapters.fetch import UrlFetcher
 from fathom.adapters.library import GitLibrary, TarballLibrary
 from fathom.adapters.queue import JobQueue, SqsJobQueue
+from fathom.adapters.registry import DEFAULT_REGISTRY, GitRegistry
 from fathom.adapters.s3 import S3Blobs
 from fathom.adapters.secrets import EnvSecrets, FileVault, MemoryVault, SsmSecrets, SsmVault
 from fathom.adapters.sts import StsRoleAssumer
@@ -261,6 +262,15 @@ def _library_source_from_env(
     return container.default_library_source()
 
 
+def _registry_from_env(env: Mapping[str, str]) -> GitRegistry | None:
+    """FATHOM_INTEGRATION_REGISTRY: a git URL of the registry index (RFC 0005 section 4).
+
+    Defaults to adversitydotdev/fathom-integrations; set it empty to turn the registry off.
+    """
+    repository = env.get("FATHOM_INTEGRATION_REGISTRY", DEFAULT_REGISTRY).strip()
+    return GitRegistry(repository) if repository else None
+
+
 def _library_uri_from_env(env: Mapping[str, str]) -> str:
     uri = (env.get("FATHOM_LIBRARY_URI") or "").strip()
     if not uri:
@@ -387,6 +397,7 @@ def build_from_env(environ: dict[str, str] | None = None) -> container.Container
         role_assumer=StsRoleAssumer(region=region),
         public_url=env.get("FATHOM_PUBLIC_URL") or None,
         allow_local_integrations=allow_local,
+        integration_registry=_registry_from_env(env),
         snapshot_reuse=timedelta(seconds=float(env.get("FATHOM_SNAPSHOT_REUSE", "3600"))),
         export=ExportSettings(remote=env.get("FATHOM_EXPORT_REMOTE") or None),
         harness_user=env.get("FATHOM_HARNESS_USER") or None,
