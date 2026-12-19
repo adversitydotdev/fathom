@@ -18,10 +18,22 @@ def provider_source(bundle_id: str) -> str:
     return PROVIDER_PREFIX + bundle_id
 
 
+class Replacement(BaseModel):
+    """A library id the publisher renamed (RFC 0001 section 6.5)."""
+
+    id: str
+    replaced_by: str
+    since: str | None = None
+
+
 class LibraryPin(BaseModel):
     id: str = "bundle--ogrl-library"
     version: str
     commit: str | None = None
+    # The pinned revision's manifest `replacements`, kept so organization references to
+    # retired ids can be re-pointed after the pull (RFC 0002 section 5). Not served by
+    # GET /library; GET /library/replacements serves what still needs re-pointing.
+    replacements: list[Replacement] | None = None
 
 
 class ProviderPin(BaseModel):

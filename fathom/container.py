@@ -195,7 +195,7 @@ def build(
         status=StatusService(store, authorizer, clock),
         content=ContentService(objects, blobs, authorizer, clock),
         jobs=jobs,
-        library=LibraryService(store, authorizer, jobs, library_source, clock),
+        library=LibraryService(store, authorizer, jobs, library_source, objects, clock),
         providers=ProviderService(store, authorizer, jobs, fetcher, plugins, clock),
         harness=harness,
         renders=RenderService(store, authorizer, jobs, plugins, clock),

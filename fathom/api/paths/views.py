@@ -10,6 +10,7 @@ from fathom.operations import views
 from fathom.operations.library import LibraryReleases
 from fathom.operations.pagination import Page
 from fathom.operations.records import Job, LibraryPin, ProviderPin
+from fathom.operations.replacements import LibraryReplacements, ReplacementResult
 
 GET, POST = HTTPMethod.GET, HTTPMethod.POST
 ACCEPTED = HTTPStatus.ACCEPTED
@@ -31,6 +32,24 @@ GET_LIBRARY_RELEASES = Endpoint(
     tag="Library",
     permission=P.LIBRARY_READ,
     response=LibraryReleases,
+)
+LIST_LIBRARY_REPLACEMENTS = Endpoint(
+    id="listLibraryReplacements",
+    summary="Organization references to library ids the pinned revision renamed.",
+    method=GET,
+    path="/library/replacements",
+    tag="Library",
+    permission=P.LIBRARY_READ,
+    response=LibraryReplacements,
+)
+APPLY_LIBRARY_REPLACEMENTS = Endpoint(
+    id="applyLibraryReplacements",
+    summary="Re-point organization references to renamed library ids.",
+    method=POST,
+    path="/library/replacements/apply",
+    tag="Library",
+    permission=P.LIBRARY_PULL,
+    response=ReplacementResult,
 )
 PULL_LIBRARY = Endpoint(
     id="pullLibrary",
@@ -242,6 +261,8 @@ GET_JOB_FILE = Endpoint(
 ALL = (
     GET_LIBRARY,
     GET_LIBRARY_RELEASES,
+    LIST_LIBRARY_REPLACEMENTS,
+    APPLY_LIBRARY_REPLACEMENTS,
     PULL_LIBRARY,
     GET_EFFECTIVE_BASELINE,
     RUN_TEST,

@@ -18,15 +18,26 @@ import ogrl_rs
 from pydantic import BaseModel, model_validator
 
 from fathom.access import Authorizer, Permission, Principal, require
-from fathom.errors import Invalid
+from fathom.errors import FathomError, Invalid
 from fathom.kernel import bundles
 from fathom.kernel.graph import Graph
-from fathom.kernel.models import Envelope
+from fathom.kernel.models import Envelope, Mapping, MappingReview
 from fathom.kernel.timeutil import now, utc
 from fathom.operations.jobs import JobOutcome, JobService
-from fathom.operations.records import LIBRARY, Job, LibraryPin
+from fathom.operations.objects import ObjectService
+from fathom.operations.records import LIBRARY, Job, LibraryPin, Replacement
+from fathom.operations.replacements import (
+    LibraryReplacements,
+    ReplacementApply,
+    ReplacementResult,
+    SkippedObject,
+    parse_replacements,
+    references,
+    rewrite,
+)
 from fathom.operations.sources import LibraryRelease, LibrarySource, release_key
 from fathom.operations.store import ObjectStore
+from fathom.operations.types import SPECS
 
 
 class LibraryPullRequest(BaseModel):
@@ -138,12 +149,14 @@ class LibraryService:
         authorizer: Authorizer,
         jobs: JobService,
         source: LibrarySource,
+        objects: ObjectService,
         clock: Callable[[], datetime] = now,
     ) -> None:
         self._store = store
         self._authorizer = authorizer
         self._jobs = jobs
         self._source = source
+        self._objects = objects
         self._clock = clock
 
     async def pin(self, principal: Principal) -> LibraryPin | None:
@@ -180,9 +193,10 @@ class LibraryService:
         async def work(job: Job) -> JobOutcome:
             revision = await self._source.checkout(request.version, request.commit)
             try:
-                _, objects = await asyncio.to_thread(bundles.read_directory, revision.root)
+                manifest, objects = await asyncio.to_thread(bundles.read_directory, revision.root)
             except bundles.BundleError as exc:
                 raise Invalid(str(exc)) from exc
+            replacements = parse_replacements(manifest)
             await asyncio.to_thread(check_library, objects)
             at = utc(self._clock())
             before = await self._store.graph()
@@ -191,6 +205,9 @@ class LibraryService:
             report["from_version"] = held.version if held else None
             change = projection_change(before, objects)
             report["changed"] = len(change["changed"])
+            report["replacements"] = [
+                r.model_dump(exclude_none=True) for r in references(before, replacements)
+            ]
             if request.dry_run:
                 report.update(
                     dry_run=True,
@@ -202,7 +219,9 @@ class LibraryService:
                     revoked=change["revoked"],
                 )
                 return JobOutcome(report=report)
-            pin = LibraryPin(version=revision.version, commit=revision.commit)
+            pin = LibraryPin(
+                version=revision.version, commit=revision.commit, replacements=replacements or None
+            )
             change = await self._store.replace_projection(
                 LIBRARY, objects, at, principal.actor_id, library_pin=pin
             )
@@ -219,3 +238,93 @@ class LibraryService:
         return await self._jobs.submit(
             principal, "library_pull", request.model_dump(exclude_none=True), work
         )
+
+    # --- renamed ids (RFC 0002 section 5) ---------------------------------------------------
+
+    async def replacements(self, principal: Principal) -> LibraryReplacements:
+        """Retired ids the pinned revision renamed that organization objects still reference."""
+        require(self._authorizer, principal, Permission.LIBRARY_READ)
+        pin = await self._store.library_pin()
+        graph = await self._store.graph()
+        return LibraryReplacements(data=references(graph, (pin and pin.replacements) or []))
+
+    async def apply_replacements(
+        self, principal: Principal, request: ReplacementApply
+    ) -> ReplacementResult:
+        """Re-point organization references to retired ids, one new revision per object.
+
+        Each object goes through the ordinary update path, so the operator's write
+        permission for its type, validation, and graph constraints all apply. An object
+        that cannot be updated is skipped and reported; the rest are still written.
+        """
+        require(self._authorizer, principal, Permission.LIBRARY_PULL)
+        pending = (await self.replacements(principal)).data
+        if request.ids is not None:
+            unknown = set(request.ids) - {r.id for r in pending}
+            if unknown:
+                raise Invalid(f"nothing references {', '.join(sorted(unknown))}")
+            pending = [r for r in pending if r.id in request.ids]
+        table = {r.id: r for r in pending}
+        pin = await self._store.library_pin()
+        every = {r.id: r for r in (pin and pin.replacements) or []}
+        targets = sorted({ref.object_id for r in pending for ref in r.references})
+        updated, skipped = [], []
+        for object_id in targets:
+            row = await self._store.get(object_id)
+            if row is None:
+                continue
+            spec = SPECS.get(row.obj.type)
+            try:
+                if spec is None:
+                    raise Invalid(f"{row.obj.type} objects are not edited here")
+                if isinstance(row.obj, MappingReview):
+                    updated.append(await self._carry_review(principal, row.obj, every))
+                    continue
+                body = rewrite(row.obj.body(), table)
+                await self._objects.update(principal, spec, object_id, body, row.obj.modified)
+                updated.append(object_id)
+            except FathomError as exc:
+                skipped.append(SkippedObject(object_id=object_id, detail=_problem(exc)))
+        return ReplacementResult(updated=updated, skipped=skipped)
+
+    async def _carry_review(
+        self, principal: Principal, review: MappingReview, every: dict[str, Replacement]
+    ) -> str:
+        """Review the successor mapping the same way, then revoke `review`. Returns the new id.
+
+        A review names one mapping revision for good (RFC 0002 section 6), so it moves only
+        when the successor makes the same statement: the same relationship between the
+        same endpoints once those are re-pointed too.
+        """
+        graph = await self._store.graph()
+        successor_id = every[review.mapping_ref].replaced_by
+        old, new = graph.get(review.mapping_ref), graph.get(successor_id)
+
+        def statement(m) -> tuple:
+            refs = rewrite(
+                {"s": m.source_ref, "t": m.target_ref, "c": m.combined_with_refs}, every, False
+            )
+            return (refs["s"], refs["t"], sorted(refs["c"] or []), m.relationship)
+
+        if not isinstance(old, Mapping) or not isinstance(new, Mapping):
+            raise Invalid(f"{review.mapping_ref} or {successor_id} is not a mapping")
+        if statement(old) != statement(new):
+            raise Invalid(f"{successor_id} states something different; review it afresh")
+        created = await self._objects.create(
+            principal,
+            SPECS["mapping_review"],
+            {
+                "mapping_ref": successor_id,
+                "review_status": review.review_status,
+                "summary": review.summary,
+                "name": review.name,
+            },
+        )
+        await self._objects.revoke(principal, SPECS["mapping_review"], review.id, review.modified)
+        return created.id
+
+
+def _problem(exc: FathomError) -> str:
+    """One line for a refused write: its detail and any field errors."""
+    fields = [f"{e.pointer}: {e.detail}" for e in getattr(exc, "errors", None) or []]
+    return "; ".join([p for p in [exc.detail, *fields] if p]) or exc.slug

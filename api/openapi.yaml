@@ -229,6 +229,52 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /library/replacements:
+    get:
+      tags: [Library]
+      operationId: listLibraryReplacements
+      summary: Organization references to library ids the pinned revision renamed.
+      description: >-
+        RFC 0002 section 5. From the pinned revision's manifest `replacements` (RFC 0001
+        section 6.5): each retired id that a current organization object still references,
+        with the object and JSON pointer of each reference.
+      responses:
+        "200":
+          description: Pending re-points. Empty when nothing references a retired id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibraryReplacements"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /library/replacements/apply:
+    post:
+      tags: [Library]
+      operationId: applyLibraryReplacements
+      summary: Re-point organization references to renamed library ids.
+      description: >-
+        Writes a new revision of each affected organization object with references to the
+        chosen retired ids (all pending ones when `ids` is omitted) rewritten to their
+        successors. Each write goes through the ordinary update path, so it needs the
+        operator's write permission for that type; an object that cannot be updated is
+        skipped and reported.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReplacementApply"
+      responses:
+        "200":
+          description: What was re-pointed and what was skipped.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReplacementResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /library/pull:
     post:
       tags: [Library]
@@ -4079,6 +4125,66 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/LibraryRelease"
+    ReplacementReferences:
+      type: object
+      required: [id, replaced_by, references]
+      properties:
+        id:
+          type: string
+          description: The retired library id.
+        replaced_by:
+          type: string
+        since:
+          type: string
+        references:
+          type: array
+          items:
+            type: object
+            required: [object_id, type, pointers]
+            properties:
+              object_id:
+                type: string
+              type:
+                type: string
+              pointers:
+                type: array
+                description: JSON pointers to each reference in the object.
+                items:
+                  type: string
+    LibraryReplacements:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReplacementReferences"
+    ReplacementApply:
+      type: object
+      properties:
+        ids:
+          type: array
+          description: Retired ids to re-point. Every pending one when omitted.
+          items:
+            type: string
+    ReplacementResult:
+      type: object
+      required: [updated, skipped]
+      properties:
+        updated:
+          type: array
+          items:
+            type: string
+        skipped:
+          type: array
+          items:
+            type: object
+            required: [object_id, detail]
+            properties:
+              object_id:
+                type: string
+              detail:
+                type: string
     StatusMove:
       type: object
       required: [before, after]
@@ -4141,6 +4247,13 @@ components:
                 type: array
                 items:
                   $ref: "#/components/schemas/StatusMove"
+        replacements:
+          type: array
+          description: >-
+            Renamed ids (the revision's manifest `replacements`) that organization objects
+            reference. Re-point them with `POST /library/replacements/apply` after pulling.
+          items:
+            $ref: "#/components/schemas/ReplacementReferences"
         stale_reviews:
           type: array
           items:

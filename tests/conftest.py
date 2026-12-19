@@ -252,21 +252,25 @@ def library_objects() -> list[dict[str, Any]]:
     ]
 
 
-def write_library(root: Path, objects: list[dict[str, Any]], version: str = "0.1.0") -> Path:
+def write_library(
+    root: Path,
+    objects: list[dict[str, Any]],
+    version: str = "0.1.0",
+    replacements: list[dict[str, str]] | None = None,
+) -> Path:
     root.mkdir(parents=True, exist_ok=True)
-    (root / "bundle.yaml").write_text(
-        yaml.safe_dump(
-            {
-                "type": "bundle",
-                "id": "bundle--ogrl-library",
-                "spec_version": "0.1.0",
-                "created": STAMP,
-                "modified": STAMP,
-                "name": "Test library",
-                "version": version,
-            }
-        )
-    )
+    manifest = {
+        "type": "bundle",
+        "id": "bundle--ogrl-library",
+        "spec_version": "0.1.0",
+        "created": STAMP,
+        "modified": STAMP,
+        "name": "Test library",
+        "version": version,
+    }
+    if replacements:
+        manifest["replacements"] = replacements
+    (root / "bundle.yaml").write_text(yaml.safe_dump(manifest))
     for obj in objects:
         kind, remainder = obj["id"].split("--", 1)
         path = root / kind / f"{remainder}.yaml"

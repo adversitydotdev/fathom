@@ -178,6 +178,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/library/replacements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Organization references to library ids the pinned revision renamed.
+         * @description RFC 0002 section 5. From the pinned revision's manifest `replacements` (RFC 0001 section 6.5): each retired id that a current organization object still references, with the object and JSON pointer of each reference.
+         */
+        get: operations["listLibraryReplacements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/replacements/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Re-point organization references to renamed library ids.
+         * @description Writes a new revision of each affected organization object with references to the chosen retired ids (all pending ones when `ids` is omitted) rewritten to their successors. Each write goes through the ordinary update path, so it needs the operator's write permission for that type; an object that cannot be updated is skipped and reported.
+         */
+        post: operations["applyLibraryReplacements"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/library/pull": {
         parameters: {
             query?: never;
@@ -2287,6 +2327,32 @@ export interface components {
             pinned?: string;
             data: components["schemas"]["LibraryRelease"][];
         };
+        ReplacementReferences: {
+            /** @description The retired library id. */
+            id: string;
+            replaced_by: string;
+            since?: string;
+            references: {
+                object_id: string;
+                type: string;
+                /** @description JSON pointers to each reference in the object. */
+                pointers: string[];
+            }[];
+        };
+        LibraryReplacements: {
+            data: components["schemas"]["ReplacementReferences"][];
+        };
+        ReplacementApply: {
+            /** @description Retired ids to re-point. Every pending one when omitted. */
+            ids?: string[];
+        };
+        ReplacementResult: {
+            updated: string[];
+            skipped: {
+                object_id: string;
+                detail: string;
+            }[];
+        };
         StatusMove: {
             control_id?: string;
             requirement_id?: string;
@@ -2315,6 +2381,8 @@ export interface components {
                 controls: components["schemas"]["StatusMove"][];
                 requirements: components["schemas"]["StatusMove"][];
             }[];
+            /** @description Renamed ids (the revision's manifest `replacements`) that organization objects reference. Re-point them with `POST /library/replacements/apply` after pulling. */
+            replacements?: components["schemas"]["ReplacementReferences"][];
             stale_reviews?: {
                 [key: string]: unknown;
             }[];
@@ -3912,6 +3980,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LibraryReleases"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listLibraryReplacements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pending re-points. Empty when nothing references a retired id. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryReplacements"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    applyLibraryReplacements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplacementApply"];
+            };
+        };
+        responses: {
+            /** @description What was re-pointed and what was skipped. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplacementResult"];
                 };
             };
             400: components["responses"]["BadRequest"];

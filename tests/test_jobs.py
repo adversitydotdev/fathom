@@ -115,6 +115,107 @@ def test_releases_mark_the_pin(make_app, tmp_path: Path):
     assert after["data"] == [{"version": "0.1.0", "commit": "one", "current": True, "newer": False}]
 
 
+def renamed(tmp_path: Path) -> tuple[Path, dict[str, str]]:
+    """Version 0.2.0 of the fixture library, with C2 renamed ogrl-ac-02 -> ogrl-ac-09."""
+    objects = json.loads(json.dumps(library_objects()).replace("ogrl-ac-02", "ogrl-ac-09"))
+    names = {
+        o["id"].replace("ogrl-ac-09", "ogrl-ac-02"): o["id"]
+        for o in objects
+        if "ogrl-ac-09" in o["id"]
+    }
+    replacements = [{"id": old, "replaced_by": new, "since": "0.2.0"} for old, new in names.items()]
+    return write_library(tmp_path / "v2", objects, "0.2.0", replacements), names
+
+
+def test_renamed_ids_are_reported_and_re_pointed(make_app, tmp_path: Path):
+    v1 = write_library(tmp_path / "v1", library_objects(), "0.1.0")
+    v2, names = renamed(tmp_path)
+    C2_NEW = names[C2]
+    client, c = make_app(library_source=DirectoryLibrary(v1, "one"))
+    admin = Api(client, "administrator")
+    admin.post("/library/pull", {"version": "0.1.0"}, expect=202)
+    system = admin.post("/systems", {"name": "Prod"})
+    impl = admin.post(
+        "/implementations",
+        {
+            "system_ref": system["id"],
+            "control_ref": C2,
+            "status": "planned",
+            "responsibility": "provider",
+        },
+    )
+    review = admin.post(
+        "/mapping-reviews",
+        {
+            "mapping_ref": "mapping--ogrl-ac-02_to_nist-sp-800-53-r5-ac-3",
+            "review_status": "reviewed",
+        },
+    )
+    object.__setattr__(c.library, "_source", DirectoryLibrary(v2, "two"))
+
+    preview = admin.post("/library/pull", {"version": "0.2.0", "dry_run": True}, expect=202)
+    by_id = {r["id"]: r for r in preview["report"]["replacements"]}
+    assert by_id[C2]["replaced_by"] == C2_NEW
+    assert by_id[C2]["references"] == [
+        {"object_id": impl["id"], "type": "implementation", "pointers": ["/control_ref"]}
+    ]
+    assert (
+        by_id["mapping--ogrl-ac-02_to_nist-sp-800-53-r5-ac-3"]["references"][0]["object_id"]
+        == review["id"]
+    )
+
+    admin.post("/library/pull", {"version": "0.2.0"}, expect=202)
+    assert "replacements" not in admin.get("/library")
+    pending = admin.get("/library/replacements")["data"]
+    assert {r["id"] for r in pending} == set(by_id)
+    # Pulling never edits organization objects.
+    assert admin.get(f"/implementations/{impl['id']}")["control_ref"] == C2
+
+    admin.post("/library/replacements/apply", {"ids": ["control--nope"]}, expect=400)
+    result = admin.post("/library/replacements/apply", {}, expect=200)
+    assert result["skipped"] == [], result["skipped"]
+    assert admin.get(f"/implementations/{impl['id']}")["control_ref"] == C2_NEW
+    # A review names one mapping for good: it is carried to the successor and revoked.
+    [carried] = [i for i in result["updated"] if i != impl["id"]]
+    assert impl["id"] in result["updated"] and carried != review["id"]
+    new_review = admin.get(f"/mapping-reviews/{carried}")
+    assert new_review["mapping_ref"] == names["mapping--ogrl-ac-02_to_nist-sp-800-53-r5-ac-3"]
+    assert new_review["review_status"] == "reviewed"
+    assert admin.get(f"/mapping-reviews/{review['id']}")["revoked"] is True
+    assert admin.get("/library/replacements") == {"data": []}
+
+
+def test_a_review_is_not_carried_to_a_mapping_that_says_something_else(make_app, tmp_path):
+    v1 = write_library(tmp_path / "v1", library_objects(), "0.1.0")
+    v2, names = renamed(tmp_path)
+    successor = names["mapping--ogrl-ac-02_to_nist-sp-800-53-r5-ac-3"]
+    path = v2 / "mapping" / f"{successor.split('--', 1)[1]}.yaml"
+    text = path.read_text()
+    assert "relationship: intersects-with" in text
+    path.write_text(text.replace("relationship: intersects-with", "relationship: subset-of"))
+    client, c = make_app(library_source=DirectoryLibrary(v1, "one"))
+    admin = Api(client, "administrator")
+    admin.post("/library/pull", {"version": "0.1.0"}, expect=202)
+    review = admin.post(
+        "/mapping-reviews",
+        {
+            "mapping_ref": "mapping--ogrl-ac-02_to_nist-sp-800-53-r5-ac-3",
+            "review_status": "reviewed",
+        },
+    )
+    object.__setattr__(c.library, "_source", DirectoryLibrary(v2, "two"))
+    admin.post("/library/pull", {"version": "0.2.0"}, expect=202)
+    result = admin.post("/library/replacements/apply", {}, expect=200)
+    assert result["updated"] == []
+    detail = f"{successor} states something different; review it afresh"
+    assert result["skipped"] == [{"object_id": review["id"], "detail": detail}]
+
+
+def test_contributors_cannot_re_point(make_app, tmp_path: Path):
+    client, _ = make_app()
+    Api(client, "contributor").post("/library/replacements/apply", {}, expect=403)
+
+
 def test_pull_leaves_organization_objects_alone(pulled: Api, program):
     impl = pulled.post(
         "/implementations",
