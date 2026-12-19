@@ -69,3 +69,35 @@ def test_fathom_library_main_passes_kernel_and_fathom_rs_checks():
     ids = {o.id for o in objects if o.type == "mapping"}
     assert any("_to_" in oid for oid in ids)
     assert not any("-to-" in oid for oid in ids)
+
+
+def test_git_library_resolves_bare_version_tag(tmp_path):
+    """release-please tags ogrl-library releases as bare `{version}` (e.g. `0.5.0`)."""
+    import subprocess
+
+    repo = tmp_path / "lib"
+    (repo / "library").mkdir(parents=True)
+    (repo / "library" / "bundle.yaml").write_text(
+        'type: bundle\nid: bundle--ogrl-library\nspec_version: "0.2.0"\n'
+        f'created: "{STAMP}"\nmodified: "{STAMP}"\nname: Test\nversion: "0.5.0"\n'
+    )
+
+    def git(*args: str) -> None:
+        subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+        )
+
+    git("init", "-q")
+    git("add", ".")
+    git("commit", "-qm", "init")
+    git("tag", "0.5.0")
+
+    lib = GitLibrary(str(repo))
+    try:
+        revision = asyncio.run(lib.checkout("0.5.0", None))
+        assert revision.version == "0.5.0"
+    finally:
+        lib.cleanup()

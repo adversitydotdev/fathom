@@ -2,7 +2,7 @@
 # ruff: noqa: E501
 """Idempotent local development seeder for the Fathom Docker Compose stack.
 
-Pulls `ogrl-library` (default v0.4.1) and populates a starter organization ("Acme Platform")
+Pulls `ogrl-library` (default v0.5.0) and populates a starter organization ("Acme Platform")
 with two live programs (NIST 800-171 r3 & SOC 2), implementations, results,
 evidence, risks, an exception, a finding, policies, and procedures so the UI
 opens straight into real Postgres + ogrl-rs kernel data.
@@ -24,7 +24,7 @@ from datetime import UTC, datetime, timedelta
 
 API = os.environ.get("FATHOM_API_ORIGIN", "http://api:8080").rstrip("/")
 TOKEN = os.environ.get("FATHOM_API_TOKEN", "fathom_pat_local_dev_admin")
-LIB_VERSION = os.environ.get("FATHOM_SEED_LIBRARY_VERSION", "0.4.1")
+LIB_VERSION = os.environ.get("FATHOM_SEED_LIBRARY_VERSION", "0.5.0")
 LIB_COMMIT = os.environ.get("FATHOM_SEED_LIBRARY_COMMIT")
 
 
