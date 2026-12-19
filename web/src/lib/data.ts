@@ -174,6 +174,12 @@ export const getComponents = cache(() =>
 
 export const getLibraryPin = cache(() => unwrap(api.GET("/library")));
 
+export const getLibraryReleases = cache(() => unwrap(api.GET("/library/releases")));
+
+export const getLibraryReplacements = cache(() => unwrap(api.GET("/library/replacements")));
+
+export const getJob = cache((id: string) => unwrap(api.GET("/jobs/{id}", { params: { path: { id } } })));
+
 export const getProviders = cache(() => unwrap(api.GET("/providers")));
 
 export const getParties = cache(async () => {
@@ -182,6 +188,16 @@ export const getParties = cache(async () => {
 });
 
 export const getIntegrations = cache(async () => (await unwrap(api.GET("/integrations"))).data);
+
+/** The registry's integrations with install/update offers, or null when this deployment has none. */
+export const getIntegrationRegistry = cache(async () => {
+  try {
+    return await unwrap(api.GET("/integrations/registry"));
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 400) return null;
+    throw e;
+  }
+});
 
 export const getConnections = cache(async () => (await unwrap(api.GET("/connections"))).data);
 

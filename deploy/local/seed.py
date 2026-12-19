@@ -2,14 +2,16 @@
 # ruff: noqa: E501
 """Idempotent local development seeder for the Fathom Docker Compose stack.
 
-Pulls `ogrl-library` (default v0.5.2) and populates a starter organization ("Acme Platform")
+Pulls the newest `ogrl-library` release, installs or updates each integration to the version
+the registry offers for it (RFC 0005 section 4), and populates a starter organization ("Acme Platform")
 with two live programs (NIST 800-171 r3 & SOC 2), implementations, results,
 evidence, risks, an exception, a finding, policies, and procedures so the UI
 opens straight into real Postgres + ogrl-rs kernel data.
 
 Set FATHOM_SKIP_SEED=true to boot an empty workspace instead.
-Set FATHOM_SEED_LIBRARY_COMMIT to pull by git revision (e.g. main) before a library-v* tag
-exists for spec 0.2.0; otherwise FATHOM_SEED_LIBRARY_VERSION selects a tagged release.
+Set FATHOM_SEED_LIBRARY_VERSION to pull a specific release, or FATHOM_SEED_LIBRARY_COMMIT a git
+revision (e.g. main). Nothing here pins integration or library versions; new releases are
+picked up without editing this file.
 """
 
 from __future__ import annotations
@@ -24,7 +26,7 @@ from datetime import UTC, datetime, timedelta
 
 API = os.environ.get("FATHOM_API_ORIGIN", "http://api:8080").rstrip("/")
 TOKEN = os.environ.get("FATHOM_API_TOKEN", "fathom_pat_local_dev_admin")
-LIB_VERSION = os.environ.get("FATHOM_SEED_LIBRARY_VERSION", "0.5.2")
+LIB_VERSION = os.environ.get("FATHOM_SEED_LIBRARY_VERSION")  # default: the newest release
 LIB_COMMIT = os.environ.get("FATHOM_SEED_LIBRARY_COMMIT")
 
 
@@ -117,44 +119,48 @@ def iso_ts(offset: int) -> str:
     return (datetime.now(UTC) + timedelta(days=offset)).strftime("%Y-%m-%dT09:00:00Z")
 
 
-# First-party integration releases (RFC 0005 section 4), pinned to their published sha-256.
-INTEGRATIONS = [
-    (
-        "dev.adversity.okta",
-        "0.1.5",
-        "https://github.com/adversitydotdev/fathom-okta/releases/download/v0.1.5/dev.adversity.okta-0.1.5.tar.gz",
-        "d0b3655827b32718496f69f65a50376f4fc0a4d9da46bd138e00b8d405bf5096",
-    ),
-    (
-        "dev.adversity.aws",
-        "0.4.1",
-        "https://github.com/adversitydotdev/fathom-aws/releases/download/v0.4.1/dev.adversity.aws-0.4.1.tar.gz",
-        "099f579413726de97f0fb9037eff0063f1cba50f8bce0ffebf0673dffcbb2235",
-    ),
-    (
-        "dev.adversity.github",
-        "0.1.3",
-        "https://github.com/adversitydotdev/fathom-github/releases/download/v0.1.3/dev.adversity.github-0.1.3.tar.gz",
-        "ccba973b6b1528773f74cb76d1306bcec479977d05cb7706e8491744a9de2a91",
-    ),
-]
-
-
 def install_integrations() -> None:
-    """Install each release not already installed. A failure is reported, not fatal."""
+    """Install or update every registry integration to the version the registry offers for
+    the pinned library (RFC 0005 section 4). A failure is reported, not fatal."""
     if os.environ.get("FATHOM_SEED_INTEGRATIONS", "true").lower() in {"0", "false", "no"}:
         return
-    installed = {(i["id"], i["version"]) for i in req("GET", "/v1/integrations").get("data", [])}
-    for integration_id, version, url, digest in INTEGRATIONS:
-        if (integration_id, version) in installed:
-            print(f"seed: {integration_id} {version} is installed.")
+    try:
+        registry = req("GET", "/v1/integrations/registry")
+    except RuntimeError as exc:
+        print(f"seed: no integration registry ({exc}); skipping integrations.", file=sys.stderr)
+        return
+    for entry in registry.get("data", []):
+        offer = entry.get("offered")
+        name = f"{entry['id']} {offer['version']}" if offer else entry["id"]
+        if not offer:
+            print(f"seed: {entry['id']} has no release for this library.")
+            continue
+        if entry.get("installed") == offer["version"]:
+            print(f"seed: {name} is installed.")
             continue
         try:
-            job = req("POST", "/v1/integrations", {"url": url, "digest": digest, "enable": True})
+            job = req(
+                "POST",
+                "/v1/integrations",
+                {"url": offer["url"], "digest": offer["digest"], "enable": True},
+            )
             wait_for_job(job["id"])
-            print(f"seed: installed {integration_id} {version}.")
+            print(f"seed: {'updated' if entry.get('installed') else 'installed'} {name}.")
         except RuntimeError as exc:
-            print(f"seed: could not install {integration_id} {version}: {exc}", file=sys.stderr)
+            print(f"seed: could not install {name}: {exc}", file=sys.stderr)
+
+
+def pull_library() -> None:
+    """Pull FATHOM_SEED_LIBRARY_COMMIT, FATHOM_SEED_LIBRARY_VERSION, or the newest release."""
+    if LIB_COMMIT:
+        target, label = {"commit": LIB_COMMIT}, f"commit {LIB_COMMIT}"
+    else:
+        version = LIB_VERSION or req("GET", "/v1/library/releases")["data"][0]["version"]
+        target, label = {"version": version}, f"v{version}"
+    print(f"seed: pulling ogrl-library {label}...")
+    job = req("POST", "/v1/library/pull", target)
+    wait_for_job(job["id"])
+    print(f"seed: library {label} pulled (job {job['id']}).")
 
 
 def main() -> int:
@@ -163,22 +169,13 @@ def main() -> int:
         return 0
 
     wait_for_health()
+    existing = req("GET", "/v1/programs?limit=1").get("data")
+    if not existing:
+        pull_library()  # first, so registry offers match the pinned library
     install_integrations()
-
-    existing = req("GET", "/v1/programs?limit=1")
-    if existing.get("data"):
-        print("seed: programs already exist; nothing to do.")
+    if existing:
+        print("seed: programs already exist; nothing more to do.")
         return 0
-
-    if LIB_COMMIT:
-        print(f"seed: pulling ogrl-library at commit {LIB_COMMIT}...")
-        job = req("POST", "/v1/library/pull", {"commit": LIB_COMMIT})
-    else:
-        print(f"seed: pulling ogrl-library v{LIB_VERSION}...")
-        job = req("POST", "/v1/library/pull", {"version": LIB_VERSION})
-    wait_for_job(job["id"])
-    label = f"commit {LIB_COMMIT}" if LIB_COMMIT else f"v{LIB_VERSION}"
-    print(f"seed: library {label} pulled (job {job['id']}).")
 
     # Parties
     jordan = req("POST", "/v1/parties", {"name": "Jordan Lee", "kind": "person"})["id"]

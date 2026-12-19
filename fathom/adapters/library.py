@@ -9,7 +9,23 @@ from pathlib import Path
 from fathom.errors import Invalid
 from fathom.kernel.bundles import BundleError, load_text, read_manifest
 from fathom.operations.restore import ARCHIVE_SUFFIXES, extract_archive
-from fathom.operations.sources import Fetcher, LibraryRevision
+from fathom.operations.sources import Fetcher, LibraryRelease, LibraryRevision, release_key
+
+# Tag forms a version resolves through, most specific first (see GitLibrary.checkout).
+TAG_PREFIXES = ("library-v", "v", "")
+
+
+def releases_from_tags(refs: dict[str, str]) -> list[LibraryRelease]:
+    """Releases from `tag -> commit`, newest first; one per version, preferring `library-v`."""
+    found: dict[str, LibraryRelease] = {}
+    for prefix in reversed(TAG_PREFIXES):  # later (more specific) prefixes win
+        for tag, commit in refs.items():
+            if not tag.startswith(prefix):
+                continue
+            version = tag[len(prefix) :]
+            if release_key(version) is not None:
+                found[version] = LibraryRelease(version, tag, commit)
+    return sorted(found.values(), key=lambda r: release_key(r.version), reverse=True)
 
 
 def _version_of(root: Path) -> str:
@@ -94,6 +110,11 @@ class TarballLibrary:
             raise ValueError(f"this deployment's library tarball is not at commit {commit}")
         return LibraryRevision(self._root, self._version, self._commit)
 
+    async def releases(self) -> list[LibraryRelease]:
+        await self._materialize()
+        assert self._version is not None
+        return [LibraryRelease(self._version, None, self._commit)]
+
     def cleanup(self) -> None:
         for path in self._checkouts:
             shutil.rmtree(path, ignore_errors=True)
@@ -122,6 +143,9 @@ class DirectoryLibrary:
             raise ValueError(f"this deployment's library directory is not at commit {commit}")
         return LibraryRevision(self._root, held, self._commit)
 
+    async def releases(self) -> list[LibraryRelease]:
+        return [LibraryRelease(_version_of(self._root), None, self._commit)]
+
 
 class GitLibrary:
     """A git repository of this project. `version` resolves through a tag.
@@ -144,13 +168,22 @@ class GitLibrary:
             raise ValueError(err.decode(errors="replace").strip() or f"git {args[0]} failed")
         return out.decode().strip()
 
+    async def releases(self) -> list[LibraryRelease]:
+        """Version tags on the remote, without cloning (`git ls-remote`)."""
+        out = await self._git("ls-remote", "--tags", "--refs", self._repository)
+        refs = {}
+        for line in out.splitlines():
+            commit, _, ref = line.partition("\t")
+            refs[ref.removeprefix("refs/tags/")] = commit
+        return releases_from_tags(refs)
+
     async def checkout(self, version: str | None, commit: str | None) -> LibraryRevision:
         target = Path(tempfile.mkdtemp(prefix="ogrl-library-"))
         self._checkouts.append(target)
         await self._git("clone", "--quiet", "--no-checkout", self._repository, str(target))
         revision = commit
         if revision is None and version:
-            for tag in (f"library-v{version}", f"v{version}", version):
+            for tag in (f"{prefix}{version}" for prefix in TAG_PREFIXES):
                 try:
                     revision = await self._git("rev-parse", f"{tag}^{{commit}}", cwd=target)
                     break

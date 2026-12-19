@@ -209,12 +209,81 @@ paths:
                 $ref: "#/components/schemas/LibraryPin"
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /library/releases:
+    get:
+      tags: [Library]
+      operationId: getLibraryReleases
+      summary: Published library versions, newest first.
+      description: >-
+        Versions the configured library source can pull by version. A git source lists
+        `library-v{version}`, `v{version}`, and bare `{version}` tags; a tarball or directory
+        source lists the one revision it holds.
+      responses:
+        "200":
+          description: Releases, with the pinned one and newer ones marked.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibraryReleases"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /library/replacements:
+    get:
+      tags: [Library]
+      operationId: listLibraryReplacements
+      summary: Organization references to library ids the pinned revision renamed.
+      description: >-
+        RFC 0002 section 5. From the pinned revision's manifest `replacements` (RFC 0001
+        section 6.5): each retired id that a current organization object still references,
+        with the object and JSON pointer of each reference.
+      responses:
+        "200":
+          description: Pending re-points. Empty when nothing references a retired id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibraryReplacements"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /library/replacements/apply:
+    post:
+      tags: [Library]
+      operationId: applyLibraryReplacements
+      summary: Re-point organization references to renamed library ids.
+      description: >-
+        Writes a new revision of each affected organization object with references to the
+        chosen retired ids (all pending ones when `ids` is omitted) rewritten to their
+        successors. Each write goes through the ordinary update path, so it needs the
+        operator's write permission for that type; an object that cannot be updated is
+        skipped and reported.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReplacementApply"
+      responses:
+        "200":
+          description: What was re-pointed and what was skipped.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReplacementResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /library/pull:
     post:
       tags: [Library]
       operationId: pullLibrary
       summary: Replace the library projection with one revision of this repository.
-      description: RFC 0002 section 5. Returns a job. Organization objects are left in place.
+      description: >-
+        RFC 0002 section 5. Returns a job whose `report` is a `LibraryPullReport`. Organization
+        objects are left in place. With `dry_run` the job reports what the pull would change and
+        changes nothing.
       requestBody:
         required: true
         content:
@@ -3217,6 +3286,34 @@ paths:
           $ref: "#/components/responses/NotFound"
         "412":
           $ref: "#/components/responses/PreconditionFailed"
+  /integrations/registry:
+    get:
+      tags: [Integrations]
+      operationId: getIntegrationRegistry
+      summary: Integrations in the registry, with the version to install or update to.
+      description: >-
+        RFC 0005 section 4. Reads the registry index (`FATHOM_INTEGRATION_REGISTRY`, cached;
+        `refresh` re-reads it). For each integration, `offered` is the newest version whose
+        `library` range admits the pinned library version; install it with
+        `POST /integrations` using its `url` and `digest`.
+      parameters:
+        - name: refresh
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: The registry's integrations.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntegrationRegistry"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /integrations/{id}:
     get:
       tags: [Integrations]
@@ -4026,6 +4123,214 @@ components:
           type: string
         commit:
           type: string
+        dry_run:
+          type: boolean
+          default: false
+          description: Report what the pull would change without changing anything.
+    LibraryRelease:
+      type: object
+      required: [version, current, newer]
+      properties:
+        version:
+          type: string
+        tag:
+          type: string
+        commit:
+          type: string
+        current:
+          type: boolean
+          description: This is the pinned version.
+        newer:
+          type: boolean
+          description: Published after the pinned version (every release when nothing is pinned).
+    LibraryReleases:
+      type: object
+      required: [data]
+      properties:
+        pinned:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/LibraryRelease"
+    ReplacementReferences:
+      type: object
+      required: [id, replaced_by, references]
+      properties:
+        id:
+          type: string
+          description: The retired library id.
+        replaced_by:
+          type: string
+        since:
+          type: string
+        references:
+          type: array
+          items:
+            type: object
+            required: [object_id, type, pointers]
+            properties:
+              object_id:
+                type: string
+              type:
+                type: string
+              pointers:
+                type: array
+                description: JSON pointers to each reference in the object.
+                items:
+                  type: string
+    LibraryReplacements:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReplacementReferences"
+    ReplacementApply:
+      type: object
+      properties:
+        ids:
+          type: array
+          description: Retired ids to re-point. Every pending one when omitted.
+          items:
+            type: string
+    ReplacementResult:
+      type: object
+      required: [updated, skipped]
+      properties:
+        updated:
+          type: array
+          items:
+            type: string
+        skipped:
+          type: array
+          items:
+            type: object
+            required: [object_id, detail]
+            properties:
+              object_id:
+                type: string
+              detail:
+                type: string
+    TemplateImpact:
+      type: object
+      required: [integration, version, template, before, after, unresolved]
+      properties:
+        integration:
+          type: string
+        name:
+          type: string
+        version:
+          type: string
+        template:
+          type: string
+        before:
+          type: boolean
+          description: Every ref resolves at the pinned revision.
+        after:
+          type: boolean
+          description: Every ref resolves at the pulled revision.
+        unresolved:
+          type: array
+          items:
+            type: object
+            required: [field, id]
+            properties:
+              field:
+                type: string
+                enum: [control_ref, fulfills_ref]
+              id:
+                type: string
+              replaced_by:
+                type: string
+                description: The revision renamed `id`; the integration needs a release that uses this.
+    StatusMove:
+      type: object
+      required: [before, after]
+      properties:
+        control_id:
+          type: string
+        requirement_id:
+          type: string
+        before:
+          type: string
+        after:
+          type: string
+    LibraryPullReport:
+      type: object
+      description: >-
+        What a library pull changed, or with `dry_run` would change, evaluated for every
+        program at `at` against the old and the new revision (RFC 0002 section 5).
+      required: [at, programs, version, objects, added, replaced, revoked]
+      properties:
+        at:
+          type: string
+          format: date-time
+        dry_run:
+          type: boolean
+        from_version:
+          type: string
+          description: The version pinned when the job ran.
+        version:
+          type: string
+        commit:
+          type: string
+        objects:
+          type: integer
+        added:
+          type: integer
+        replaced:
+          type: integer
+          description: Incoming ids the projection already held, changed or not.
+        changed:
+          type: integer
+          description: Held ids whose body the revision changes.
+        revoked:
+          type: array
+          description: Library ids the revision no longer has.
+          items:
+            type: string
+        programs:
+          type: array
+          items:
+            type: object
+            required: [program_id, controls, requirements]
+            properties:
+              program_id:
+                type: string
+              controls:
+                type: array
+                items:
+                  $ref: "#/components/schemas/StatusMove"
+              requirements:
+                type: array
+                items:
+                  $ref: "#/components/schemas/StatusMove"
+        replacements:
+          type: array
+          description: >-
+            Renamed ids (the revision's manifest `replacements`) that organization objects
+            reference. Re-point them with `POST /library/replacements/apply` after pulling.
+          items:
+            $ref: "#/components/schemas/ReplacementReferences"
+        integrations:
+          type: array
+          description: >-
+            Enabled integration templates (RFC 0005 section 8) whose library refs resolve
+            differently after the pull, or not at all.
+          items:
+            $ref: "#/components/schemas/TemplateImpact"
+        stale_reviews:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        withdrawn:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
     ProviderPin:
       type: object
       required: [id, version]
@@ -4098,6 +4403,14 @@ components:
           description: Names downloadable from `/jobs/{id}/files/{filename}` after a render succeeds.
           items:
             type: string
+        request:
+          type: object
+          additionalProperties: true
+          description: What the job was asked to do.
+        report:
+          type: object
+          additionalProperties: true
+          description: What the job found. A library pull's is a `LibraryPullReport`.
     JobPage:
       type: object
       required: [data, page]
@@ -4108,6 +4421,60 @@ components:
             $ref: "#/components/schemas/Job"
         page:
           $ref: "#/components/schemas/Page"
+    RegistryOffer:
+      type: object
+      required: [version, url, digest]
+      properties:
+        version:
+          type: string
+        url:
+          type: string
+        digest:
+          type: string
+        library:
+          type: string
+          description: ogrl-library versions this release's templates target.
+        published:
+          type: string
+    RegistryEntry:
+      type: object
+      required: [id, name, publisher, update]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        publisher:
+          type: string
+        description:
+          type: string
+        repository:
+          type: string
+        installed:
+          type: string
+          description: The enabled version, when installed.
+        newest:
+          type: string
+          description: The newest listed version, compatible with the pinned library or not.
+        offered:
+          $ref: "#/components/schemas/RegistryOffer"
+        update:
+          type: boolean
+          description: "`offered` is newer than `installed`."
+    IntegrationRegistry:
+      type: object
+      required: [data]
+      properties:
+        commit:
+          type: string
+          description: The registry revision read.
+        library:
+          type: string
+          description: The pinned library version offers were chosen for.
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/RegistryEntry"
     Integration:
       type: object
       description: An installed integration package (RFC 0005 section 3).
@@ -4230,6 +4597,26 @@ components:
                 type: string
               runner:
                 type: string
+              unresolved:
+                type: array
+                description: >-
+                  Refs that do not resolve against the pinned library; enabling the template
+                  fails until they do. `replaced_by` names the successor when the library
+                  renamed the id, which an update of the integration should use.
+                items:
+                  type: object
+                  required: [field, id]
+                  properties:
+                    field:
+                      type: string
+                      enum: [control_ref, fulfills_ref]
+                    id:
+                      type: string
+                    replaced_by:
+                      type: string
+        library:
+          type: string
+          description: ogrl-library versions the templates target (manifest `library`, RFC 0005 section 3).
         query_model:
           type: string
           enum: [openapi, smithy]

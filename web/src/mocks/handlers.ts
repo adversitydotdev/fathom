@@ -4,7 +4,7 @@ import type { Connection, Job, Test } from "@/lib/api/types";
 
 import { CelError, evaluate as evaluateCel } from "./cel";
 import { db } from "./db";
-import { snapshotItems, sprsReports } from "./fixtures/program";
+import { integrationRegistry, libraryPreview030, libraryReleases, snapshotItems, sprsReports } from "./fixtures/program";
 import { programStatus, programSummary, systemGaps } from "./kernel";
 import { checkQuery, describe, dryRun, findOperation, saveQuery, schemaFields, searchOperations, sourceOf, withQueries } from "./queries";
 import { queryModels } from "./fixtures/queries";
@@ -226,10 +226,37 @@ export const handlers = [
   one("/procedures", () => db.procedures),
 
   http.get(`${V}/library`, () => HttpResponse.json(db.libraryPin)),
+  http.get(`${V}/library/releases`, () => {
+    const pinned = db.libraryPin.version;
+    const at = libraryReleases.indexOf(pinned);
+    return HttpResponse.json({
+      pinned,
+      data: libraryReleases.map((version, i) => ({ version, tag: `library-v${version}`, current: version === pinned, newer: at < 0 || i < at })),
+    });
+  }),
+  http.get(`${V}/library/replacements`, () => HttpResponse.json({ data: db.libraryReplacements })),
+  // Reports what it would re-point but leaves the list in place: e2e tests run in parallel
+  // against this one mock db, and the library page must render the same for each of them.
+  http.post(`${V}/library/replacements/apply`, () => {
+    const updated = [...new Set(db.libraryReplacements.flatMap((r) => r.references.map((ref) => ref.object_id)))];
+    return HttpResponse.json({ updated, skipped: [] });
+  }),
   http.post(`${V}/library/pull`, async ({ request }) => {
-    const body = (await request.json().catch(() => ({}))) as { version?: string; commit?: string };
+    const body = (await request.json().catch(() => ({}))) as { version?: string; commit?: string; dry_run?: boolean };
     if (!body.version && !body.commit) return problem(400, "bad-request", "Provide version or commit.");
-    const job: Job = { id: `job--${crypto.randomUUID()}`, type: "library_pull", status: "queued", created: new Date().toISOString() };
+    const now = new Date().toISOString();
+    if (body.dry_run) {
+      // The preview runs to completion at once; only 0.3.0 changes anything in the fixtures.
+      const moves = body.version === "0.3.0" ? libraryPreview030 : { programs: [], stale_reviews: [], withdrawn: [], objects: 2752, added: 0, replaced: 2752, revoked: [] };
+      const job: Job = {
+        id: `job--${crypto.randomUUID()}`, type: "library_pull", status: "succeeded", created: now, finished: now,
+        request: { version: body.version, dry_run: true },
+        report: { at: now, dry_run: true, from_version: db.libraryPin.version, version: body.version, ...moves },
+      };
+      db.jobs.unshift(job);
+      return HttpResponse.json(job, { status: 202 });
+    }
+    const job: Job = { id: `job--${crypto.randomUUID()}`, type: "library_pull", status: "queued", created: now, request: { version: body.version } };
     db.jobs.unshift(job);
     return HttpResponse.json(job, { status: 202 });
   }),
@@ -258,6 +285,7 @@ export const handlers = [
 
   // Integrations (RFC 0005)
   http.get(`${V}/integrations`, () => HttpResponse.json({ data: db.integrations.map(withQueries) })),
+  http.get(`${V}/integrations/registry`, () => HttpResponse.json(integrationRegistry)),
   http.get(`${V}/integrations/:id`, ({ params }) => {
     const item = db.integrations.find((i) => i.id === params.id);
     return item ? HttpResponse.json(withQueries(item)) : notFound();

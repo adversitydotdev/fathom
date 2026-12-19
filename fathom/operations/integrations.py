@@ -57,7 +57,8 @@ from fathom.operations.connections import (
 from fathom.operations.jobs import JobOutcome, JobService
 from fathom.operations.objects import ObjectService
 from fathom.operations.records import Job
-from fathom.operations.sources import Fetcher
+from fathom.operations.sources import Fetcher, release_key, satisfies
+from fathom.operations.sources import Registry as SourceRegistry
 from fathom.operations.store import BlobStore
 from fathom.operations.types import SPECS
 from fathom.plugins import Registry
@@ -269,6 +270,32 @@ def _state_key(state: str) -> str:
     return "oauth-state:" + hashlib.sha256(state.encode()).hexdigest()
 
 
+class RegistryOffer(BaseModel):
+    version: str
+    url: str
+    digest: str
+    library: str | None = None
+    published: str | None = None
+
+
+class RegistryEntry(BaseModel):
+    id: str
+    name: str
+    publisher: str
+    description: str | None = None
+    repository: str | None = None
+    installed: str | None = None  # the enabled version, when installed
+    newest: str | None = None  # the newest listed version, compatible or not
+    offered: RegistryOffer | None = None  # newest version compatible with the pinned library
+    update: bool = False  # offered is newer than installed
+
+
+class RegistryView(BaseModel):
+    commit: str | None = None  # registry revision read
+    library: str | None = None  # pinned library version the offers were chosen for
+    data: list[RegistryEntry]
+
+
 class IntegrationView(BaseModel):
     id: str
     name: str
@@ -284,13 +311,34 @@ class IntegrationView(BaseModel):
     resources: list[dict[str, Any]]
     checks: list[dict[str, Any]]
     templates: list[dict[str, Any]]
+    library: str | None = None  # ogrl-library versions the templates target (RFC 0005 s3)
     query_model: Literal["openapi", "smithy"] | None = None  # what query sources are defined over
     queries: list[dict[str, Any]] = Field(default_factory=list)  # saved query sources
 
 
-def integration_view(package: Package, queries: Sequence[QueryDefinition] = ()) -> IntegrationView:
+# A template ref that does not resolve against the pinned library: the ref, and its
+# successor when the library renamed it. None when it resolves.
+Unresolved = Callable[[str], dict[str, str] | None]
+
+
+def integration_view(
+    package: Package,
+    queries: Sequence[QueryDefinition] = (),
+    unresolved: Unresolved | None = None,
+) -> IntegrationView:
     m = package.manifest
+
+    def missing(t: Any) -> list[dict[str, str]]:
+        refs = {"control_ref": t.test.get("control_ref"), "fulfills_ref": t.fulfills_ref}
+        found = []
+        for field, ref in refs.items():
+            miss = unresolved(ref) if unresolved and ref else None
+            if miss is not None:
+                found.append({"field": field, **miss})
+        return found
+
     return IntegrationView(
+        library=m.library,
         query_model="smithy" if m.smithy else "openapi" if m.openapi else None,
         queries=[
             {
@@ -344,6 +392,7 @@ def integration_view(package: Package, queries: Sequence[QueryDefinition] = ()) 
                 "test_name": t.test.get("name"),
                 "control_ref": t.test.get("control_ref"),
                 "runner": (t.test.get("run") or {}).get("runner"),
+                "unresolved": missing(t),
             }
             for t in m.templates
         ],
@@ -464,7 +513,9 @@ class IntegrationService:
         public_url: str | None = None,
         fetcher: Fetcher | None = None,
         allow_local: bool = False,
+        registry: SourceRegistry | None = None,
     ) -> None:
+        self._registry = registry
         self._fetcher = fetcher
         self._allow_local = allow_local
         self._reuse = reuse
@@ -491,21 +542,99 @@ class IntegrationService:
             raise NotFound(f"no integration {integration_id} is installed")
         return package
 
+    async def template_refs(self) -> list[dict[str, Any]]:
+        """Library refs of every enabled integration's templates: integration, version,
+        template, and its `control_ref` / `fulfills_ref`."""
+        await self.ready()
+        out = []
+        for integration_id in self._packages.names():
+            package = self.package(integration_id)
+            for template in package.manifest.templates:
+                refs = {
+                    "control_ref": template.test.get("control_ref"),
+                    "fulfills_ref": template.fulfills_ref,
+                }
+                out.append(
+                    {
+                        "integration": integration_id,
+                        "name": package.manifest.name,
+                        "version": package.manifest.version,
+                        "template": template.name,
+                        "refs": {k: v for k, v in refs.items() if v},
+                    }
+                )
+        return out
+
     async def ready(self) -> None:
         """Load whatever versions another process enabled since we last looked."""
         if isinstance(self._packages, PackageCatalog):
             await self._packages.sync()
 
+    async def registry(self, principal: Principal, refresh: bool = False) -> RegistryView:
+        """The registry's integrations, each with the version to offer (RFC 0005 section 4):
+        the newest whose `library` range admits the pinned library version."""
+        require(self._authorizer, principal, Permission.PROGRAMS_READ)
+        if self._registry is None:
+            raise Invalid("this deployment has no integration registry", slug="no-registry")
+        try:
+            revision = await self._registry.read(refresh)
+        except ValueError as exc:
+            raise Invalid(f"could not read the registry: {exc}", slug="fetch-failed") from exc
+        await self.ready()
+        pin = await self._objects.store.library_pin()
+        library = pin.version if pin else None
+        data = []
+        for item in revision.integrations:
+            package = self._packages.get(item.id)
+            installed = package.manifest.version if package else None
+            offered = next((v for v in item.versions if satisfies(library, v.library)), None)
+            data.append(
+                RegistryEntry(
+                    id=item.id,
+                    name=item.name,
+                    publisher=item.publisher,
+                    description=item.description,
+                    repository=item.repository,
+                    installed=installed,
+                    newest=item.versions[0].version if item.versions else None,
+                    offered=RegistryOffer(**vars(offered)) if offered else None,
+                    update=bool(
+                        offered
+                        and installed
+                        and (release_key(offered.version) or ()) > (release_key(installed) or ())
+                    ),
+                )
+            )
+        return RegistryView(commit=revision.commit, library=library, data=data)
+
+    async def _unresolved(self) -> Unresolved:
+        """Resolves a template ref against the current graph, naming renamed refs' successors."""
+        graph = await self._objects.store.graph()
+        pin = await self._objects.store.library_pin()
+        renamed = {r.id: r.replaced_by for r in (pin and pin.replacements) or []}
+
+        def check(ref: str) -> dict[str, str] | None:
+            base = ref.split("#", 1)[0]
+            obj = graph.get(base)
+            if obj is not None and not obj.is_revoked:
+                return None
+            return {"id": ref, **({"replaced_by": renamed[base]} if base in renamed else {})}
+
+        return check
+
     async def list_integrations(self, principal: Principal) -> list[IntegrationView]:
         require(self._authorizer, principal, Permission.PROGRAMS_READ)
         await self.ready()
         queries = await self._store.list_queries()
-        return [integration_view(self.package(i), queries) for i in self._packages.names()]
+        check = await self._unresolved()
+        return [integration_view(self.package(i), queries, check) for i in self._packages.names()]
 
     async def get_integration(self, principal: Principal, integration_id: str) -> IntegrationView:
         require(self._authorizer, principal, Permission.PROGRAMS_READ)
         await self.ready()
-        return integration_view(self.package(integration_id), await self._store.list_queries())
+        return integration_view(
+            self.package(integration_id), await self._store.list_queries(), await self._unresolved()
+        )
 
     async def enable_template(
         self, principal: Principal, integration_id: str, name: str, request: TemplateEnable

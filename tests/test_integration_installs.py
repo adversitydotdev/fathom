@@ -345,3 +345,92 @@ def test_integrations_need_no_writable_filesystem(api, tmp_path, app, program, m
     result = api.get(f"/results/{job['result_id']}")
     assert result["outcome"] == "error"
     assert "needs a writable temporary directory" in result["summary"]
+
+
+def test_a_pull_preview_names_templates_it_breaks(make_app, tmp_path):
+    """RFC 0005 section 8: the impact report lists templates whose refs stop resolving."""
+    from fathom.adapters.library import DirectoryLibrary
+    from tests.conftest import library_objects, write_library
+
+    v1 = write_library(tmp_path / "v1", library_objects(), "0.1.0")
+    renamed = json.loads(json.dumps(library_objects()).replace("ogrl-ac-01", "ogrl-ac-07"))
+    v2 = write_library(
+        tmp_path / "v2",
+        renamed,
+        "0.2.0",
+        [{"id": C1, "replaced_by": "control--ogrl-ac-07", "since": "0.2.0"}],
+    )
+    client, c = make_app(allow_local_integrations=True, library_source=DirectoryLibrary(v1, "one"))
+    api = Api(client, "administrator")
+    api.post("/library/pull", {"version": "0.1.0"}, expect=202)
+    assert install(api, tmp_path, build(tmp_path, "0.1.0"))["status"] == "succeeded"
+    object.__setattr__(c.library, "_source", DirectoryLibrary(v2, "two"))
+
+    report = api.post("/library/pull", {"version": "0.2.0", "dry_run": True}, expect=202)["report"]
+    [impact] = [i for i in report["integrations"] if i["integration"] == ID]
+    assert impact["integration"] == ID and impact["template"] == "mfa-enforcement"
+    assert (impact["before"], impact["after"]) == (True, False)
+    assert {"field": "control_ref", "id": C1, "replaced_by": "control--ogrl-ac-07"} in impact[
+        "unresolved"
+    ]
+
+
+def write_registry(root: Path, versions: list[dict]) -> Path:
+    (root / "index").mkdir(parents=True, exist_ok=True)
+    (root / "index" / f"{ID}.yaml").write_text(
+        yaml.safe_dump(
+            {"id": ID, "name": "Fake 2", "publisher": "ogrl.dev", "versions": versions},
+            sort_keys=False,
+        )
+    )
+    return root
+
+
+def test_registry_offers_the_newest_version_the_pinned_library_admits(make_app, tmp_path):
+    from fathom.adapters.registry import DirectoryRegistry
+
+    def v(version, library):
+        url = f"https://example.test/{ID}-{version}.tar.gz"
+        return {"version": version, "url": url, "digest": "0" * 64, "library": library}
+
+    registry = DirectoryRegistry(
+        write_registry(tmp_path / "registry", [v("0.3.0", ">=9.0.0"), v("0.2.0", ">=0.1.0")]), "abc"
+    )
+    client, _ = make_app(allow_local_integrations=True, integration_registry=registry)
+    api = Api(client, "administrator")
+    api.post("/library/pull", {"version": "0.1.0"}, expect=202)
+    before = api.get("/integrations/registry")
+    [entry] = before["data"]
+    assert (before["commit"], before["library"]) == ("abc", "0.1.0")
+    assert entry["offered"]["version"] == "0.2.0" and entry["newest"] == "0.3.0"
+    assert "installed" not in entry and entry["update"] is False
+
+    assert install(api, tmp_path, build(tmp_path, "0.1.0"))["status"] == "succeeded"
+    [entry] = api.get("/integrations/registry")["data"]
+    assert (entry["installed"], entry["update"]) == ("0.1.0", True)
+
+
+def test_no_registry_is_a_clear_error(make_app):
+    client, _ = make_app()
+    problem = Api(client, "administrator").get("/integrations/registry", expect=400)
+    assert problem["type"] == "urn:fathom:problem:no-registry"
+
+
+def test_templates_report_refs_the_pinned_library_renamed(make_app, tmp_path):
+    from fathom.adapters.library import DirectoryLibrary
+    from tests.conftest import library_objects, write_library
+
+    renamed = json.loads(json.dumps(library_objects()).replace("ogrl-ac-01", "ogrl-ac-07"))
+    v2 = write_library(
+        tmp_path / "v2", renamed, "0.2.0", [{"id": C1, "replaced_by": "control--ogrl-ac-07"}]
+    )
+    client, c = make_app(allow_local_integrations=True)
+    api = Api(client, "administrator")
+    api.post("/library/pull", {"version": "0.1.0"}, expect=202)
+    assert install(api, tmp_path, build(tmp_path, "0.1.0"))["status"] == "succeeded"
+    assert api.get(f"/integrations/{ID}")["templates"][0]["unresolved"] == []
+
+    object.__setattr__(c.library, "_source", DirectoryLibrary(v2, "two"))
+    api.post("/library/pull", {"version": "0.2.0"}, expect=202)
+    unresolved = api.get(f"/integrations/{ID}")["templates"][0]["unresolved"]
+    assert {"field": "control_ref", "id": C1, "replaced_by": "control--ogrl-ac-07"} in unresolved

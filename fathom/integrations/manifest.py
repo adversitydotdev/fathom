@@ -28,6 +28,7 @@ from pydantic import (
 from fathom.integrations.apimodel import ApiModel, OpenApiModel, SmithyModel
 from fathom.kernel import rules
 from fathom.kernel.models import Run
+from fathom.operations.sources import parse_range
 
 PROTOCOL_VERSION = 1
 NAME = re.compile(r"^[a-z0-9-]+$")
@@ -199,6 +200,8 @@ class Manifest(_Model):
     protocol: int
     publisher: str
     description: str | None = None
+    # ogrl-library versions whose ids the templates use (RFC 0005 section 3).
+    library: str | None = None
     runtime: Runtime
     egress: list[str] = Field(default_factory=list)
     config: list[ConfigField] = Field(default_factory=list)
@@ -208,6 +211,13 @@ class Manifest(_Model):
     templates: list[Template] = Field(default_factory=list)
     openapi: OpenApiBlock | None = None
     smithy: SmithyBlock | None = None
+
+    @field_validator("library")
+    @classmethod
+    def _library(cls, value: str | None) -> str | None:
+        if value is not None:
+            parse_range(value)
+        return value
 
     @model_validator(mode="after")
     def _one_api_model(self) -> "Manifest":

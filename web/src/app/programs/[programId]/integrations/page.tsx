@@ -13,6 +13,7 @@ import {
   getProgramStatus,
   getTests,
   getIntegrationVersions,
+  getIntegrationRegistry,
   getIntegrations,
   getProgram,
   getSnapshots,
@@ -25,6 +26,7 @@ import {
   ApplyUpdateButton,
   ConnectionActions,
   EnableTemplateButton,
+  RegistryInstallButton,
   EnableVersionButton,
   InstallIntegrationDialog,
   NewConnectionDialog,
@@ -64,13 +66,16 @@ export default async function IntegrationsPage({
   const { programId } = await params;
   const draft = parseDraft((await searchParams).draft);
   const program = await getProgram(programId);
-  const [integrations, connections, snapshots, components, systems] = await Promise.all([
+  const [integrations, connections, snapshots, components, systems, registry] = await Promise.all([
     getIntegrations(),
     getConnections(),
     getSnapshots(),
     getComponents(),
     getSystems(),
+    getIntegrationRegistry(),
   ]);
+  const registryOf = new Map((registry?.data ?? []).map((e) => [e.id, e]));
+  const installable = (registry?.data ?? []).filter((e) => !e.installed && e.offered);
 
   const [status, controls, tests] = await Promise.all([getProgramStatus(programId), getControls(), getTests()]);
   const controlById = new Map(controls.map((c) => [c.id, c]));
@@ -107,7 +112,7 @@ export default async function IntegrationsPage({
             <p className="text-xs font-medium text-muted-foreground">
               {integrations.length} installed · {connections.length} connected
             </p>
-            <InstallIntegrationDialog />
+            <InstallIntegrationDialog available={installable} />
             {integrations.length > 0 && <NewConnectionDialog integrations={integrations} bindings={bindingOptions} />}
           </div>
         }
@@ -208,6 +213,17 @@ export default async function IntegrationsPage({
                   </div>
                   <StatusBadge tone={TIER_TONE[i.tier] ?? "neutral"}>{i.tier}</StatusBadge>
                 </div>
+                {registryOf.get(i.id)?.update && (
+                  <div
+                    role="status"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-contribution/40 bg-contribution-soft/40 px-3 py-2"
+                  >
+                    <span className="text-sm">
+                      Update available: <span className="font-mono">v{registryOf.get(i.id)!.offered!.version}</span>
+                    </span>
+                    <RegistryInstallButton entry={registryOf.get(i.id)!} label="Update to" />
+                  </div>
+                )}
                 {i.description && <p className="text-sm text-muted-foreground">{i.description}</p>}
                 <div className="flex flex-col gap-1.5">
                   <div className="flex items-center justify-between gap-2">
@@ -327,7 +343,18 @@ export default async function IntegrationsPage({
                             {t.runner} · fulfills {t.fulfills_ref ?? "—"}
                           </div>
                         </div>
-                        <EnableTemplateButton integrationId={i.id} name={t.name} label={t.test_name ?? t.name} />
+                        {t.unresolved?.length ? (
+                          <p className="basis-full text-xs text-waived-ink">
+                            {t.unresolved.some((u) => u.replaced_by)
+                              ? `Uses ${t.unresolved.map((u) => u.id).join(" and ")}, renamed in your library. `
+                              : `Uses ${t.unresolved.map((u) => u.id).join(" and ")}, which your library doesn't have. `}
+                            {registryOf.get(i.id)?.update
+                              ? `Update ${i.name} to v${registryOf.get(i.id)!.offered!.version} to enable it.`
+                              : `${i.name} needs a release that targets your library.`}
+                          </p>
+                        ) : (
+                          <EnableTemplateButton integrationId={i.id} name={t.name} label={t.test_name ?? t.name} />
+                        )}
                       </div>
                     ))}
                   </div>

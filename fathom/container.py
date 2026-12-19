@@ -40,7 +40,7 @@ from fathom.operations.providers import ProviderService
 from fathom.operations.renders import RenderService
 from fathom.operations.restore import RestoreService
 from fathom.operations.schedule import IntegrationScheduler
-from fathom.operations.sources import Fetcher, Git, LibrarySource
+from fathom.operations.sources import Fetcher, Git, LibrarySource, Registry
 from fathom.operations.status import StatusService
 from fathom.operations.store import BlobStore, ObjectStore
 from fathom.persistence.memory import MemoryBlobs, MemoryConnections, MemoryStore
@@ -119,6 +119,7 @@ def build(
     role_assumer: RoleAssumer | None = None,
     public_url: str | None = None,
     allow_local_integrations: bool = False,
+    integration_registry: Registry | None = None,
     export: ExportSettings | None = None,
     harness_user: str | None = None,
     allowed_origins: tuple[str, ...] = (),
@@ -168,6 +169,7 @@ def build(
         public_url=public_url,
         fetcher=fetcher,
         allow_local=allow_local_integrations,
+        registry=integration_registry,
     )
     harness = HarnessService(objects, blobs, authorizer, jobs, plugins, clock, integrations)
     auth = AuthService(
@@ -195,7 +197,9 @@ def build(
         status=StatusService(store, authorizer, clock),
         content=ContentService(objects, blobs, authorizer, clock),
         jobs=jobs,
-        library=LibraryService(store, authorizer, jobs, library_source, clock),
+        library=LibraryService(
+            store, authorizer, jobs, library_source, objects, clock, integrations.template_refs
+        ),
         providers=ProviderService(store, authorizer, jobs, fetcher, plugins, clock),
         harness=harness,
         renders=RenderService(store, authorizer, jobs, plugins, clock),
