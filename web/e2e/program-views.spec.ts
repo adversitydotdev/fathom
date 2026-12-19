@@ -77,7 +77,7 @@ test("library page previews a newer release, then pulls it", async ({ page, shot
   // The picker lists published releases and starts on the newest newer one.
   const picker = page.getByLabel("Library version");
   await expect(picker).toHaveValue("0.3.0");
-  await expect(picker.locator("option")).toHaveText(["v0.3.0 (newer)", "v0.2.0 (current)", "v0.1.0"]);
+  await expect(picker.locator("option")).toHaveText(["v0.3.0 (newer)", "v0.2.0 (current)"]);
 
   await page.getByRole("button", { name: "Preview changes" }).click();
   const preview = page.getByRole("region", { name: "Pull preview" });

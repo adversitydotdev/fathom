@@ -19,7 +19,10 @@ function label(r: LibraryRelease): string {
  * Choose a published version and preview what pulling it changes. The preview is a
  * dry-run pull job (RFC 0002 section 5); the page shows its report and the Pull button.
  */
-export function LibraryPullButton({ releases }: { releases: LibraryRelease[] }) {
+export function LibraryPullButton({ releases: all }: { releases: LibraryRelease[] }) {
+  // Offer the pinned release and newer ones. Older releases predate rules this deployment
+  // enforces and moving the library backwards is rarely intended; the API still lists them.
+  const releases = all.some((r) => r.current) ? all.filter((r) => r.current || r.newer) : all;
   const router = useRouter();
   const pathname = usePathname();
   // Default to the newest release newer than the pin, else the pin itself.
