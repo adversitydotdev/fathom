@@ -127,9 +127,9 @@ INTEGRATIONS = [
     ),
     (
         "dev.adversity.aws",
-        "0.3.0",
-        "https://github.com/adversitydotdev/ogrl-aws/releases/download/v0.3.0/dev.adversity.aws-0.3.0.tar.gz",
-        "13dd1dd94be32c7e75c762adbc0c4b42956d664d5ca5b8fc2ff1e10b83d66033",
+        "0.4.1",
+        "https://github.com/adversitydotdev/fathom-aws/releases/download/v0.4.1/dev.adversity.aws-0.4.1.tar.gz",
+        "099f579413726de97f0fb9037eff0063f1cba50f8bce0ffebf0673dffcbb2235",
     ),
     (
         "dev.adversity.github",
