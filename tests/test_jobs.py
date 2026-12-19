@@ -93,7 +93,8 @@ def test_dry_run_reports_the_pull_and_changes_nothing(make_app, tmp_path: Path):
 
     pulled = admin.post("/library/pull", {"version": "0.2.0"}, expect=202)["report"]
     assert "dry_run" not in pulled
-    for key in ("programs", "revoked", "added", "replaced", "objects", "withdrawn"):
+    assert report["changed"] == 1  # the baseline drops C2
+    for key in ("programs", "revoked", "added", "replaced", "changed", "objects", "withdrawn"):
         assert report[key] == pulled[key], key
 
 

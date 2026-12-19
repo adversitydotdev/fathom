@@ -84,7 +84,7 @@ function Report({
       <dl className="grid grid-cols-2 gap-3 border-t pt-4 md:grid-cols-4">
         <Stat label="Objects" value={report.objects} />
         <Stat label="Added" value={report.added} />
-        <Stat label="Updated" value={report.replaced} />
+        <Stat label="Changed" value={report.changed ?? report.replaced} />
         <Stat label="Removed" value={report.revoked.length} />
       </dl>
 

@@ -83,12 +83,16 @@ class LibraryReleases(BaseModel):
 
 
 def projection_change(before: Graph, library: list[Envelope]) -> dict[str, list[str]]:
-    """What replacing the library projection with `library` would add, replace, and revoke."""
+    """What replacing the library projection with `library` would add, replace, and revoke.
+
+    `replaced` is every incoming id already held; `changed` is the subset whose body differs.
+    """
     incoming = {o.id for o in library}
     held = {i for i in before.objects if before.is_library(i)}
     return {
         "added": sorted(incoming - held),
         "replaced": sorted(incoming & held),
+        "changed": sorted(o.id for o in library if o.id in held and before.objects[o.id] != o),
         "revoked": sorted(i for i in held - incoming if not before.objects[i].is_revoked),
     }
 
@@ -185,8 +189,9 @@ class LibraryService:
             report = await asyncio.to_thread(compare, before, with_library(before, objects), at)
             held = await self._store.library_pin()
             report["from_version"] = held.version if held else None
+            change = projection_change(before, objects)
+            report["changed"] = len(change["changed"])
             if request.dry_run:
-                change = projection_change(before, objects)
                 report.update(
                     dry_run=True,
                     version=revision.version,

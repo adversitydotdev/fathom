@@ -2304,7 +2304,10 @@ export interface components {
             commit?: string;
             objects: number;
             added: number;
+            /** @description Incoming ids the projection already held, changed or not. */
             replaced: number;
+            /** @description Held ids whose body the revision changes. */
+            changed?: number;
             /** @description Library ids the revision no longer has. */
             revoked: string[];
             programs: {

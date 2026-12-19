@@ -4116,6 +4116,10 @@ components:
           type: integer
         replaced:
           type: integer
+          description: Incoming ids the projection already held, changed or not.
+        changed:
+          type: integer
+          description: Held ids whose body the revision changes.
         revoked:
           type: array
           description: Library ids the revision no longer has.
