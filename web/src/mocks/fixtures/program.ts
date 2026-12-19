@@ -124,6 +124,8 @@ type ControlSpec = {
   params?: Record<string, { label: string; value?: string }>;
   state: ControlState;
   failed?: string[];
+  /** The gap reason for each `failed` entry, naming the object to fix: [code, test slug | evidence slug]. */
+  why?: [code: string, object?: { test?: string; evidence?: string }][];
   out_of_scope_reason?: string;
   impl: {
     status: Implementation["status"];
@@ -146,7 +148,7 @@ const specs: ControlSpec[] = [
     type: "preventive", frequency: "quarterly",
     statement: "Provision, review, and remove accounts through the identity provider, and review privileged accounts every {{ review_period }}.",
     params: { review_period: { label: "review period" } },
-    state: "gap", failed: ["Parameter review_period has no value"],
+    state: "gap", failed: ["Parameter review_period has no value"], why: [["unresolved-parameter"]],
     impl: { status: "partial", responsibility: "provider", owner: "jordan-lee", narrative: "Joiner, mover, and leaver events in the HRIS drive Okta provisioning. Quarterly access reviews are run in Okta Access Certifications." },
     maps: [[R171 + "03-01-01", "equivalent-to", true], [R53 + "ac-2", "equivalent-to", true]],
   },
@@ -155,7 +157,7 @@ const specs: ControlSpec[] = [
     type: "preventive", frequency: "continuous",
     statement: "Require {{ authenticator }} for every privileged account, enrolled within {{ enrollment_window }} of account creation.",
     params: { authenticator: { label: "authenticator type" }, enrollment_window: { label: "enrollment window" } },
-    state: "gap", failed: ["Required test mfa-enforced is not passing (latest result: fail)"],
+    state: "gap", failed: ["Required test mfa-enforced is not passing (latest result: fail)"], why: [["failing-test", { test: "mfa-enforced" }]],
     impl: {
       status: "implemented", responsibility: "shared", owner: "jordan-lee", byAgent: true,
       paramValues: { authenticator: "phishing-resistant authenticators (WebAuthn)", enrollment_window: "24 hours" },
@@ -196,7 +198,7 @@ const specs: ControlSpec[] = [
     type: "detective", frequency: "weekly",
     statement: "Review high-risk audit events {{ review_frequency }} and record the review.",
     params: { review_frequency: { label: "review frequency" } },
-    state: "gap", failed: ["Evidence weekly-log-review-2026-w43 expired on 2026-10-31"],
+    state: "gap", failed: ["Evidence weekly-log-review-2026-w43 expired on 2026-10-31"], why: [["no-evidence", { evidence: "weekly-log-review-2026-w43" }]],
     impl: { status: "implemented", responsibility: "provider", owner: "secops", paramValues: { review_frequency: "weekly" }, narrative: "The on-call analyst reviews the high-risk events dashboard every Monday and attaches the signed review." },
     maps: [[R171 + "03-03-05", "equivalent-to", true], [R53 + "au-6", "equivalent-to", true]],
   },
@@ -211,7 +213,7 @@ const specs: ControlSpec[] = [
     slug: "change-control", display: "CHG-01", name: "Configuration change control", family: "Change management",
     type: "preventive", frequency: "event-driven",
     statement: "Every change to production is reviewed by a second engineer and deployed through the pipeline.",
-    state: "gap", failed: ["Required test change-review-enforced has no methodology defined"],
+    state: "gap", failed: ["Required test change-review-enforced has no methodology defined"], why: [["failing-test", { test: "change-review-enforced" }]],
     impl: { status: "planned", responsibility: "provider", owner: "platform", byAgent: true, narrative: "GitHub branch protection on main requires one approving review and passing CI. Terraform applies run only from the pipeline role." },
     maps: [[R171 + "03-04-03", "equivalent-to", true], [R53 + "cm-3", "subset-of", true]],
   },
@@ -268,6 +270,7 @@ const specs: ControlSpec[] = [
     slug: "incident-reporting", display: "INC-02", name: "Incident reporting", family: "Incident response",
     type: "corrective", frequency: "event-driven", state: "gap",
     failed: ["Required test ir-reporting-drill is not passing (latest result: error)"],
+    why: [["failing-test", { test: "ir-reporting-drill" }]],
     statement: "Report suspected incidents to the incident response team within one hour, and to customers as contracts require.",
     impl: { status: "implemented", responsibility: "provider", owner: "secops", narrative: "#sec-incident in Slack and security@ page on-call. Customer notification templates are kept in the runbook." },
     maps: [[R171 + "03-06-02", "equivalent-to", true], [R53 + "ir-6", "equivalent-to", true]],
@@ -290,6 +293,7 @@ const specs: ControlSpec[] = [
     slug: "flaw-remediation", display: "VUL-02", name: "Flaw remediation", family: "Vulnerability management",
     type: "corrective", frequency: "weekly", state: "gap",
     failed: ["Required test critical-cves-patched is not passing (latest result: fail)"],
+    why: [["failing-test", { test: "critical-cves-patched" }]],
     statement: "Remediate critical vulnerabilities within {{ critical_sla }} and high within {{ high_sla }}.",
     params: { critical_sla: { label: "critical remediation time" }, high_sla: { label: "high remediation time" } },
     impl: { status: "implemented", responsibility: "provider", owner: "platform", paramValues: { critical_sla: "15 days", high_sla: "30 days" }, narrative: "Findings open Jira tickets with due dates from the SLA. Weekly triage in the platform sync." },
@@ -615,6 +619,13 @@ export const controlStates = new Map(
     {
       state: s.state,
       failed: s.failed ?? [],
+      reasons: (s.why ?? []).map(([code, o], i) => ({
+        code,
+        detail: s.failed![i],
+        implementation_id: implFor(s.slug),
+        ...(o?.test ? { test_id: `test--${o.test}` } : {}),
+        ...(o?.evidence ? { evidence_id: `evidence--${o.evidence}` } : {}),
+      })),
       implementation_id: implFor(s.slug),
       ...(s.out_of_scope_reason ? { out_of_scope_reason: s.out_of_scope_reason } : {}),
     },

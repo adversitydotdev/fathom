@@ -30,3 +30,26 @@ test("breadcrumb returns to the list", async ({ page }) => {
   await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Controls" }).click();
   await expect(page).toHaveURL(new RegExp(`/programs/${PROGRAM_171}/controls$`));
 });
+
+test("each gap links to where it is fixed", async ({ page, shot }) => {
+  await page.goto(url(CONTROL.changeControl));
+  await page.getByRole("status").getByRole("link", { name: /change-review-enforced/ }).click();
+  await expect(page).toHaveURL(/#test-test--change-review-enforced$/);
+  const row = page.locator("#test-test--change-review-enforced");
+  await expect(row).toBeInViewport();
+  // Library tests are read-only: the row offers the installed GitHub template that carries it out
+  // (or names it, once another spec on the shared mock database has enabled it).
+  await expect(row).toContainText(/GitHub can run|carried out by/);
+  await shot("control-gap-methodology");
+
+  await page.goto(url(CONTROL.auditReview));
+  await page.getByRole("status").getByRole("link", { name: /weekly-log-review/ }).click();
+  await expect(page).toHaveURL(/#evidence-evidence--weekly-log-review-2026-w43$/);
+  await expect(page.locator("#evidence-evidence--weekly-log-review-2026-w43")).toBeInViewport();
+
+  await page.goto(url(CONTROL.accountLifecycle));
+  await page.getByRole("status").getByRole("link", { name: /Edit implementation/ }).click();
+  await expect(page).toHaveURL(/#implementation$/);
+  await expect(page.locator("#implementation")).toBeInViewport();
+  await shot("control-gap-implementation");
+});
