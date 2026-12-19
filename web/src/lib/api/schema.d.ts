@@ -158,6 +158,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/library/releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Published library versions, newest first.
+         * @description Versions the configured library source can pull by version. A git source lists `library-v{version}`, `v{version}`, and bare `{version}` tags; a tarball or directory source lists the one revision it holds.
+         */
+        get: operations["getLibraryReleases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/library/pull": {
         parameters: {
             query?: never;
@@ -169,7 +189,7 @@ export interface paths {
         put?: never;
         /**
          * Replace the library projection with one revision of this repository.
-         * @description RFC 0002 section 5. Returns a job. Organization objects are left in place.
+         * @description RFC 0002 section 5. Returns a job whose `report` is a `LibraryPullReport`. Organization objects are left in place. With `dry_run` the job reports what the pull would change and changes nothing.
          */
         post: operations["pullLibrary"];
         delete?: never;
@@ -2248,6 +2268,56 @@ export interface components {
         LibraryPullRequest: {
             version?: string;
             commit?: string;
+            /**
+             * @description Report what the pull would change without changing anything.
+             * @default false
+             */
+            dry_run?: boolean;
+        };
+        LibraryRelease: {
+            version: string;
+            tag?: string;
+            commit?: string;
+            /** @description This is the pinned version. */
+            current: boolean;
+            /** @description Published after the pinned version (every release when nothing is pinned). */
+            newer: boolean;
+        };
+        LibraryReleases: {
+            pinned?: string;
+            data: components["schemas"]["LibraryRelease"][];
+        };
+        StatusMove: {
+            control_id?: string;
+            requirement_id?: string;
+            before: string;
+            after: string;
+        };
+        /** @description What a library pull changed, or with `dry_run` would change, evaluated for every program at `at` against the old and the new revision (RFC 0002 section 5). */
+        LibraryPullReport: {
+            /** Format: date-time */
+            at: string;
+            dry_run?: boolean;
+            /** @description The version pinned when the job ran. */
+            from_version?: string;
+            version: string;
+            commit?: string;
+            objects: number;
+            added: number;
+            replaced: number;
+            /** @description Library ids the revision no longer has. */
+            revoked: string[];
+            programs: {
+                program_id: string;
+                controls: components["schemas"]["StatusMove"][];
+                requirements: components["schemas"]["StatusMove"][];
+            }[];
+            stale_reviews?: {
+                [key: string]: unknown;
+            }[];
+            withdrawn?: {
+                [key: string]: unknown;
+            }[];
         };
         ProviderPin: {
             id: string;
@@ -2291,6 +2361,14 @@ export interface components {
             result_id?: string;
             /** @description Names downloadable from `/jobs/{id}/files/{filename}` after a render succeeds. */
             files?: string[];
+            /** @description What the job was asked to do. */
+            request?: {
+                [key: string]: unknown;
+            };
+            /** @description What the job found. A library pull's is a `LibraryPullReport`. */
+            report?: {
+                [key: string]: unknown;
+            };
         };
         JobPage: {
             data: components["schemas"]["Job"][];
@@ -3812,6 +3890,28 @@ export interface operations {
                     "application/json": components["schemas"]["LibraryPin"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getLibraryReleases: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Releases, with the pinned one and newer ones marked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryReleases"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
         };
     };

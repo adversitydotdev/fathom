@@ -174,6 +174,10 @@ export const getComponents = cache(() =>
 
 export const getLibraryPin = cache(() => unwrap(api.GET("/library")));
 
+export const getLibraryReleases = cache(() => unwrap(api.GET("/library/releases")));
+
+export const getJob = cache((id: string) => unwrap(api.GET("/jobs/{id}", { params: { path: { id } } })));
+
 export const getProviders = cache(() => unwrap(api.GET("/providers")));
 
 export const getParties = cache(async () => {

@@ -709,6 +709,29 @@ export const procedures: Procedure[] = [
 
 // Library & provider pins --------------------------------------------------
 
+// Published library versions (GET /library/releases); 0.2.0 is pinned.
+export const libraryReleases = ["0.3.0", "0.2.0", "0.1.0"];
+
+/**
+ * What previewing a pull of 0.3.0 reports (POST /library/pull with dry_run). The e2e
+ * suite names these ids: IAM-03 moves met -> gap, and one library control is removed.
+ */
+export const libraryPreview030 = {
+  programs: [
+    {
+      program_id: "program--acme-platform-800-171",
+      controls: [{ control_id: "control--least-privilege", before: "met", after: "gap" }],
+      requirements: [{ requirement_id: `${R171}03-01-05`, before: "covered", after: "gap" }],
+    },
+  ],
+  stale_reviews: [],
+  withdrawn: [],
+  objects: 2761,
+  added: 9,
+  replaced: 2748,
+  revoked: ["control--ogrl-ia-01"],
+};
+
 export const libraryPin: LibraryPin = {
   id: "ogrl-library",
   version: "0.2.0",

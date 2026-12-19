@@ -68,12 +68,37 @@ test("systems and parties pages render org inventory and provider bundles", asyn
   await expect(page.locator("tbody tr")).toHaveCount(2);
 });
 
-test("library page displays pin and queues a library pull", async ({ page }) => {
+test("library page previews a newer release, then pulls it", async ({ page, shot }) => {
   await page.goto(`/programs/${PROGRAM_171}/library`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Library");
-  await expect(page.getByText("v0.2.0")).toBeVisible();
-  await page.getByRole("button", { name: "Pull revision" }).click();
-  await expect(page.getByText("Queued")).toBeVisible();
+  const pinned = page.getByRole("region", { name: "Pinned library revision" });
+  await expect(pinned.getByText("v0.2.0", { exact: true })).toBeVisible();
+
+  // The picker lists published releases and starts on the newest newer one.
+  const picker = page.getByLabel("Library version");
+  await expect(picker).toHaveValue("0.3.0");
+  await expect(picker.locator("option")).toHaveText(["v0.3.0 (newer)", "v0.2.0 (current)", "v0.1.0"]);
+
+  await page.getByRole("button", { name: "Preview changes" }).click();
+  const preview = page.getByRole("region", { name: "Pull preview" });
+  await expect(preview.getByRole("heading", { level: 2 })).toHaveText("v0.2.0v0.3.0");
+  await expect(preview.getByText("IAM-03")).toBeVisible();
+  await expect(preview.getByText("1 library object(s) removed in v0.3.0")).toBeVisible();
+  await expect(page).toHaveURL(/\?preview=job--/);
+  await shot("library-pull-preview");
+
+  await preview.getByRole("button", { name: "Pull v0.3.0" }).click();
+  await expect(preview.getByText("Pull of v0.3.0 queued.")).toBeVisible();
+});
+
+test("previewing the pinned release reports no status changes", async ({ page }) => {
+  await page.goto(`/programs/${PROGRAM_171}/library`);
+  await page.getByLabel("Library version").selectOption("0.2.0");
+  await page.getByRole("button", { name: "Preview changes" }).click();
+  const preview = page.getByRole("region", { name: "Pull preview" });
+  await expect(preview.getByText("No control or requirement changes status in any program.")).toBeVisible();
+  await preview.getByRole("link", { name: "Dismiss" }).click();
+  await expect(page.getByRole("region", { name: "Pull preview" })).toHaveCount(0);
 });
 
 test("jobs page queues OSCAL render, Narrative SSP, and Git export", async ({ page }) => {

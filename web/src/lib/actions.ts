@@ -85,9 +85,10 @@ export async function triggerGitExport(): Promise<ActionState> {
   return { jobId: data.id };
 }
 
-export async function triggerLibraryPull(version: string): Promise<ActionState> {
-  const { data, error } = await api.POST("/library/pull", { body: { version } });
-  if (error || !data) return { error: formatError(error, "Couldn't queue library pull.") };
+export async function triggerLibraryPull(version: string, dryRun = false): Promise<ActionState> {
+  const { data, error } = await api.POST("/library/pull", { body: { version, dry_run: dryRun } });
+  if (error || !data)
+    return { error: formatError(error, dryRun ? "Couldn't preview the library pull." : "Couldn't queue library pull.") };
   refresh();
   return { jobId: data.id };
 }

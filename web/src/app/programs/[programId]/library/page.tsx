@@ -3,24 +3,31 @@ import { BookOpen, ExternalLink, GitCommitHorizontal } from "lucide-react";
 
 import { StatusBadge } from "@/components/spectrumui/status-badge";
 import { Eyebrow, PageTitle } from "@/components/typography";
-import { getControls, getFrameworks, getLibraryPin, getProgram } from "@/lib/data";
+import { getControls, getFrameworks, getJob, getLibraryPin, getLibraryReleases, getProgram, getPrograms } from "@/lib/data";
 
 import { LibraryPullButton } from "./library-pull-button";
+import { PullPreview } from "./pull-preview";
 
 export const metadata: Metadata = { title: "Library" };
 
 export default async function LibraryPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ programId: string }>;
+  searchParams: Promise<{ preview?: string }>;
 }) {
   const { programId } = await params;
+  const { preview } = await searchParams;
 
   const program = await getProgram(programId);
-  const [pin, frameworks, controls] = await Promise.all([
+  const [pin, frameworks, controls, releases, previewJob, programs] = await Promise.all([
     getLibraryPin(),
     getFrameworks(),
     getControls(),
+    getLibraryReleases(),
+    preview ? getJob(preview) : Promise.resolve(undefined),
+    preview ? getPrograms() : Promise.resolve([]),
   ]);
 
   const standardControls = controls.filter((c) => c.origin === "standard").length;
@@ -56,7 +63,7 @@ export default async function LibraryPage({
             </div>
           </div>
 
-          <LibraryPullButton currentVersion={pin.version ?? "0.2.0"} />
+          <LibraryPullButton releases={releases.data} />
         </div>
 
         <div className="grid grid-cols-2 gap-3 border-t pt-4 md:grid-cols-4">
@@ -87,6 +94,15 @@ export default async function LibraryPage({
           </div>
         </div>
       </section>
+
+      {previewJob && previewJob.type === "library_pull" && (
+        <PullPreview
+          job={previewJob}
+          pathname={`/programs/${programId}/library`}
+          programs={programs}
+          controls={controls}
+        />
+      )}
 
       <section className="flex flex-col gap-3">
         <Eyebrow>Installed frameworks</Eyebrow>

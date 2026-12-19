@@ -4,7 +4,7 @@ import type { Connection, Job, Test } from "@/lib/api/types";
 
 import { CelError, evaluate as evaluateCel } from "./cel";
 import { db } from "./db";
-import { snapshotItems, sprsReports } from "./fixtures/program";
+import { libraryPreview030, libraryReleases, snapshotItems, sprsReports } from "./fixtures/program";
 import { programStatus, programSummary, systemGaps } from "./kernel";
 import { checkQuery, describe, dryRun, findOperation, saveQuery, schemaFields, searchOperations, sourceOf, withQueries } from "./queries";
 import { queryModels } from "./fixtures/queries";
@@ -226,10 +226,30 @@ export const handlers = [
   one("/procedures", () => db.procedures),
 
   http.get(`${V}/library`, () => HttpResponse.json(db.libraryPin)),
+  http.get(`${V}/library/releases`, () => {
+    const pinned = db.libraryPin.version;
+    const at = libraryReleases.indexOf(pinned);
+    return HttpResponse.json({
+      pinned,
+      data: libraryReleases.map((version, i) => ({ version, tag: `library-v${version}`, current: version === pinned, newer: at < 0 || i < at })),
+    });
+  }),
   http.post(`${V}/library/pull`, async ({ request }) => {
-    const body = (await request.json().catch(() => ({}))) as { version?: string; commit?: string };
+    const body = (await request.json().catch(() => ({}))) as { version?: string; commit?: string; dry_run?: boolean };
     if (!body.version && !body.commit) return problem(400, "bad-request", "Provide version or commit.");
-    const job: Job = { id: `job--${crypto.randomUUID()}`, type: "library_pull", status: "queued", created: new Date().toISOString() };
+    const now = new Date().toISOString();
+    if (body.dry_run) {
+      // The preview runs to completion at once; only 0.3.0 changes anything in the fixtures.
+      const moves = body.version === "0.3.0" ? libraryPreview030 : { programs: [], stale_reviews: [], withdrawn: [], objects: 2752, added: 0, replaced: 2752, revoked: [] };
+      const job: Job = {
+        id: `job--${crypto.randomUUID()}`, type: "library_pull", status: "succeeded", created: now, finished: now,
+        request: { version: body.version, dry_run: true },
+        report: { at: now, dry_run: true, from_version: db.libraryPin.version, version: body.version, ...moves },
+      };
+      db.jobs.unshift(job);
+      return HttpResponse.json(job, { status: 202 });
+    }
+    const job: Job = { id: `job--${crypto.randomUUID()}`, type: "library_pull", status: "queued", created: now, request: { version: body.version } };
     db.jobs.unshift(job);
     return HttpResponse.json(job, { status: 202 });
   }),
