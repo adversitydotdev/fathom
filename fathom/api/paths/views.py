@@ -7,6 +7,7 @@ from fathom.api.paths.endpoint import Endpoint
 from fathom.features import Feature
 from fathom.kernel.models import Evidence, Policy, Procedure
 from fathom.operations import views
+from fathom.operations.library import LibraryReleases
 from fathom.operations.pagination import Page
 from fathom.operations.records import Job, LibraryPin, ProviderPin
 
@@ -21,6 +22,15 @@ GET_LIBRARY = Endpoint(
     tag="Library",
     permission=P.LIBRARY_READ,
     response=LibraryPin | dict,
+)
+GET_LIBRARY_RELEASES = Endpoint(
+    id="getLibraryReleases",
+    summary="Published library versions, newest first.",
+    method=GET,
+    path="/library/releases",
+    tag="Library",
+    permission=P.LIBRARY_READ,
+    response=LibraryReleases,
 )
 PULL_LIBRARY = Endpoint(
     id="pullLibrary",
@@ -231,6 +241,7 @@ GET_JOB_FILE = Endpoint(
 )
 ALL = (
     GET_LIBRARY,
+    GET_LIBRARY_RELEASES,
     PULL_LIBRARY,
     GET_EFFECTIVE_BASELINE,
     RUN_TEST,

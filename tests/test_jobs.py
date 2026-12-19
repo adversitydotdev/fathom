@@ -69,6 +69,51 @@ def test_pull_pins_and_a_later_revision_revokes_missing_ids(make_app, tmp_path: 
     assert all(c["id"] != C2 for c in admin.get("/controls")["data"])
 
 
+def test_dry_run_reports_the_pull_and_changes_nothing(make_app, tmp_path: Path):
+    v1 = write_library(tmp_path / "v1", library_objects(), "0.1.0")
+    objects = [o for o in library_objects() if o["id"] != C2]
+    for o in objects:
+        if o["id"] == LIB_BASELINE:
+            o["control_refs"] = [C1]
+    objects = [o for o in objects if o.get("source_ref") != C2]
+    v2 = write_library(tmp_path / "v2", objects, "0.2.0")
+    client, c = make_app(library_source=DirectoryLibrary(v1, "one"))
+    admin = Api(client, "administrator")
+    admin.post("/library/pull", {"version": "0.1.0"}, expect=202)
+    object.__setattr__(c.library, "_source", DirectoryLibrary(v2, "two"))
+
+    preview = admin.post("/library/pull", {"version": "0.2.0", "dry_run": True}, expect=202)
+    assert preview["status"] == "succeeded", preview
+    report = preview["report"]
+    assert report["dry_run"] is True
+    assert (report["from_version"], report["version"]) == ("0.1.0", "0.2.0")
+    assert C2 in report["revoked"]
+    assert admin.get("/library")["version"] == "0.1.0"
+    assert not admin.get(f"/controls/{C2}").get("revoked")
+
+    pulled = admin.post("/library/pull", {"version": "0.2.0"}, expect=202)["report"]
+    assert "dry_run" not in pulled
+    for key in ("programs", "revoked", "added", "replaced", "objects", "withdrawn"):
+        assert report[key] == pulled[key], key
+
+
+def test_releases_mark_the_pin(make_app, tmp_path: Path):
+    client, _ = make_app(
+        library_source=DirectoryLibrary(
+            write_library(tmp_path / "v1", library_objects(), "0.1.0"), "one"
+        )
+    )
+    admin = Api(client, "administrator")
+    before = admin.get("/library/releases")
+    assert before == {
+        "data": [{"version": "0.1.0", "commit": "one", "current": False, "newer": True}]
+    }
+    admin.post("/library/pull", {"version": "0.1.0"}, expect=202)
+    after = admin.get("/library/releases")
+    assert after["pinned"] == "0.1.0"
+    assert after["data"] == [{"version": "0.1.0", "commit": "one", "current": True, "newer": False}]
+
+
 def test_pull_leaves_organization_objects_alone(pulled: Api, program):
     impl = pulled.post(
         "/implementations",

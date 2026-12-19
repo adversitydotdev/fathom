@@ -101,3 +101,21 @@ def test_git_library_resolves_bare_version_tag(tmp_path):
         assert revision.version == "0.5.0"
     finally:
         lib.cleanup()
+
+
+def test_releases_from_tags_prefer_library_v_and_sort_newest_first():
+    from fathom.adapters.library import releases_from_tags
+
+    refs = {
+        "library-v0.4.1": "a",
+        "v0.4.1": "b",
+        "0.5.0": "c",
+        "library-v0.10.0": "d",
+        "v1.0.0-rc1": "e",
+        "release-notes": "f",
+    }
+    assert [(r.version, r.tag, r.commit) for r in releases_from_tags(refs)] == [
+        ("0.10.0", "library-v0.10.0", "d"),
+        ("0.5.0", "0.5.0", "c"),
+        ("0.4.1", "library-v0.4.1", "a"),
+    ]

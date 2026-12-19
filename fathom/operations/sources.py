@@ -21,9 +21,30 @@ class LibraryRevision:
     commit: str | None
 
 
+def release_key(version: str | None) -> tuple[int, ...] | None:
+    """Sort key for a plain `X.Y.Z` release; None for anything else (pre-releases, names)."""
+    parts = (version or "").split(".")
+    if len(parts) != 3 or not all(p.isdigit() for p in parts):
+        return None
+    return tuple(int(p) for p in parts)
+
+
+@dataclass(frozen=True)
+class LibraryRelease:
+    """A published library version this source can check out."""
+
+    version: str
+    tag: str | None = None
+    commit: str | None = None
+
+
 class LibrarySource(Protocol):
     async def checkout(self, version: str | None, commit: str | None) -> LibraryRevision:
         """Materialize one revision of the library. Raises ValueError when unknown."""
+        ...
+
+    async def releases(self) -> list[LibraryRelease]:
+        """Every version `checkout` accepts by version, newest first. Raises ValueError."""
         ...
 
 

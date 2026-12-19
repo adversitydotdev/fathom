@@ -209,12 +209,35 @@ paths:
                 $ref: "#/components/schemas/LibraryPin"
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /library/releases:
+    get:
+      tags: [Library]
+      operationId: getLibraryReleases
+      summary: Published library versions, newest first.
+      description: >-
+        Versions the configured library source can pull by version. A git source lists
+        `library-v{version}`, `v{version}`, and bare `{version}` tags; a tarball or directory
+        source lists the one revision it holds.
+      responses:
+        "200":
+          description: Releases, with the pinned one and newer ones marked.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibraryReleases"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /library/pull:
     post:
       tags: [Library]
       operationId: pullLibrary
       summary: Replace the library projection with one revision of this repository.
-      description: RFC 0002 section 5. Returns a job. Organization objects are left in place.
+      description: >-
+        RFC 0002 section 5. Returns a job whose `report` is a `LibraryPullReport`. Organization
+        objects are left in place. With `dry_run` the job reports what the pull would change and
+        changes nothing.
       requestBody:
         required: true
         content:
@@ -4026,6 +4049,104 @@ components:
           type: string
         commit:
           type: string
+        dry_run:
+          type: boolean
+          default: false
+          description: Report what the pull would change without changing anything.
+    LibraryRelease:
+      type: object
+      required: [version, current, newer]
+      properties:
+        version:
+          type: string
+        tag:
+          type: string
+        commit:
+          type: string
+        current:
+          type: boolean
+          description: This is the pinned version.
+        newer:
+          type: boolean
+          description: Published after the pinned version (every release when nothing is pinned).
+    LibraryReleases:
+      type: object
+      required: [data]
+      properties:
+        pinned:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/LibraryRelease"
+    StatusMove:
+      type: object
+      required: [before, after]
+      properties:
+        control_id:
+          type: string
+        requirement_id:
+          type: string
+        before:
+          type: string
+        after:
+          type: string
+    LibraryPullReport:
+      type: object
+      description: >-
+        What a library pull changed, or with `dry_run` would change, evaluated for every
+        program at `at` against the old and the new revision (RFC 0002 section 5).
+      required: [at, programs, version, objects, added, replaced, revoked]
+      properties:
+        at:
+          type: string
+          format: date-time
+        dry_run:
+          type: boolean
+        from_version:
+          type: string
+          description: The version pinned when the job ran.
+        version:
+          type: string
+        commit:
+          type: string
+        objects:
+          type: integer
+        added:
+          type: integer
+        replaced:
+          type: integer
+        revoked:
+          type: array
+          description: Library ids the revision no longer has.
+          items:
+            type: string
+        programs:
+          type: array
+          items:
+            type: object
+            required: [program_id, controls, requirements]
+            properties:
+              program_id:
+                type: string
+              controls:
+                type: array
+                items:
+                  $ref: "#/components/schemas/StatusMove"
+              requirements:
+                type: array
+                items:
+                  $ref: "#/components/schemas/StatusMove"
+        stale_reviews:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        withdrawn:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
     ProviderPin:
       type: object
       required: [id, version]
@@ -4098,6 +4219,14 @@ components:
           description: Names downloadable from `/jobs/{id}/files/{filename}` after a render succeeds.
           items:
             type: string
+        request:
+          type: object
+          additionalProperties: true
+          description: What the job was asked to do.
+        report:
+          type: object
+          additionalProperties: true
+          description: What the job found. A library pull's is a `LibraryPullReport`.
     JobPage:
       type: object
       required: [data, page]

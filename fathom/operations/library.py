@@ -5,7 +5,9 @@ ids the revision no longer has, and moves the pin, in one store operation. An
 interrupted pull leaves the previous pin. Before it moves the pin, the job
 computes every program's status at the old and the new revision on the same
 evaluation date and reports what moved, including mapping reviews the pull
-made stale and baseline requirements the publisher withdrew.
+made stale and baseline requirements the publisher withdrew. With `dry_run`
+the job computes the same report and stops before the store operation, so an
+operator can preview a revision before pulling it.
 """
 
 import asyncio
@@ -23,15 +25,16 @@ from fathom.kernel.models import Envelope
 from fathom.kernel.timeutil import now, utc
 from fathom.operations.jobs import JobOutcome, JobService
 from fathom.operations.records import LIBRARY, Job, LibraryPin
-from fathom.operations.sources import LibrarySource
+from fathom.operations.sources import LibraryRelease, LibrarySource, release_key
 from fathom.operations.store import ObjectStore
 
 
 class LibraryPullRequest(BaseModel):
-    """Provide `version` or `commit`."""
+    """Provide `version` or `commit`. `dry_run` reports without pulling."""
 
     version: str | None = None
     commit: str | None = None
+    dry_run: bool = False
 
     @model_validator(mode="after")
     def _one(self) -> "LibraryPullRequest":
@@ -64,6 +67,30 @@ def with_library(current: Graph, library: list[Envelope]) -> Graph:
     ]
     objects = [*kept, *library, *gone]
     return Graph(objects, [*incoming, *(o.id for o in gone)], current.provider_ids)
+
+
+class LibraryReleaseView(BaseModel):
+    version: str
+    tag: str | None = None
+    commit: str | None = None
+    current: bool = False  # the pinned version
+    newer: bool = False  # published after the pinned version
+
+
+class LibraryReleases(BaseModel):
+    pinned: str | None = None
+    data: list[LibraryReleaseView]
+
+
+def projection_change(before: Graph, library: list[Envelope]) -> dict[str, list[str]]:
+    """What replacing the library projection with `library` would add, replace, and revoke."""
+    incoming = {o.id for o in library}
+    held = {i for i in before.objects if before.is_library(i)}
+    return {
+        "added": sorted(incoming - held),
+        "replaced": sorted(incoming & held),
+        "revoked": sorted(i for i in held - incoming if not before.objects[i].is_revoked),
+    }
 
 
 def compare(before: Graph, after: Graph, at: datetime) -> dict:
@@ -119,6 +146,30 @@ class LibraryService:
         require(self._authorizer, principal, Permission.LIBRARY_READ)
         return await self._store.library_pin()
 
+    async def releases(self, principal: Principal) -> LibraryReleases:
+        """Published versions, newest first, with the pinned one and newer ones marked."""
+        require(self._authorizer, principal, Permission.LIBRARY_READ)
+        try:
+            found: list[LibraryRelease] = await self._source.releases()
+        except ValueError as exc:
+            raise Invalid(f"could not list library releases: {exc}", slug="fetch-failed") from exc
+        pin = await self._store.library_pin()
+        pinned = pin.version if pin else None
+        floor = release_key(pinned)
+        return LibraryReleases(
+            pinned=pinned,
+            data=[
+                LibraryReleaseView(
+                    version=r.version,
+                    tag=r.tag,
+                    commit=r.commit,
+                    current=r.version == pinned,
+                    newer=floor is None or (release_key(r.version) or ()) > floor,
+                )
+                for r in found
+            ],
+        )
+
     async def pull(self, principal: Principal, request: LibraryPullRequest) -> Job:
         require(self._authorizer, principal, Permission.LIBRARY_PULL)
 
@@ -132,6 +183,20 @@ class LibraryService:
             at = utc(self._clock())
             before = await self._store.graph()
             report = await asyncio.to_thread(compare, before, with_library(before, objects), at)
+            held = await self._store.library_pin()
+            report["from_version"] = held.version if held else None
+            if request.dry_run:
+                change = projection_change(before, objects)
+                report.update(
+                    dry_run=True,
+                    version=revision.version,
+                    commit=revision.commit,
+                    objects=len(objects),
+                    added=len(change["added"]),
+                    replaced=len(change["replaced"]),
+                    revoked=change["revoked"],
+                )
+                return JobOutcome(report=report)
             pin = LibraryPin(version=revision.version, commit=revision.commit)
             change = await self._store.replace_projection(
                 LIBRARY, objects, at, principal.actor_id, library_pin=pin

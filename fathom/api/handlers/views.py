@@ -32,6 +32,10 @@ def register(registrar: Registrar, c: Container) -> None:
         return await c.library.pull(principal, body)
 
     registrar.handle(v.GET_LIBRARY, get_library)
+    async def library_releases(principal: CurrentPrincipal):
+        return await c.library.releases(principal)
+
+    registrar.handle(v.GET_LIBRARY_RELEASES, library_releases)
     registrar.handle(v.PULL_LIBRARY, pull_library)
 
     # --- computed views ----------------------------------------------------------------------
