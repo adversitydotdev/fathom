@@ -11,8 +11,9 @@ operator can preview a revision before pulling it.
 """
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import datetime
+from typing import Any
 
 import ogrl_rs
 from pydantic import BaseModel, model_validator
@@ -108,6 +109,45 @@ def projection_change(before: Graph, library: list[Envelope]) -> dict[str, list[
     }
 
 
+def template_impact(
+    templates: list[dict[str, Any]],
+    before: Graph,
+    after: Graph,
+    replacements: list[Replacement],
+) -> list[dict[str, Any]]:
+    """Enabled integration templates whose library refs resolve differently after the pull,
+    or not at all. A ref the revision renamed names its successor (`replaced_by`)."""
+    table = {r.id: r for r in replacements}
+
+    def resolves(graph: Graph, ref: str) -> bool:
+        obj = graph.get(ref.split("#", 1)[0])
+        return obj is not None and not obj.is_revoked
+
+    impact = []
+    for t in templates:
+        refs = t["refs"].items()
+        ok_before = all(resolves(before, ref) for _, ref in refs)
+        ok_after = all(resolves(after, ref) for _, ref in refs)
+        if ok_before and ok_after:
+            continue
+        broken = []
+        for field, ref in refs:
+            if not resolves(after, ref):
+                entry = {"field": field, "id": ref}
+                if ref.split("#", 1)[0] in table:
+                    entry["replaced_by"] = table[ref.split("#", 1)[0]].replaced_by
+                broken.append(entry)
+        impact.append(
+            {
+                **{k: t[k] for k in ("integration", "name", "version", "template")},
+                "before": ok_before,
+                "after": ok_after,
+                "unresolved": broken,
+            }
+        )
+    return impact
+
+
 def compare(before: Graph, after: Graph, at: datetime) -> dict:
     """What a revision moves, for every program, at one evaluation date."""
     after_lib = [
@@ -151,6 +191,7 @@ class LibraryService:
         source: LibrarySource,
         objects: ObjectService,
         clock: Callable[[], datetime] = now,
+        templates: Callable[[], Awaitable[list[dict[str, Any]]]] | None = None,
     ) -> None:
         self._store = store
         self._authorizer = authorizer
@@ -158,6 +199,7 @@ class LibraryService:
         self._source = source
         self._objects = objects
         self._clock = clock
+        self._templates = templates
 
     async def pin(self, principal: Principal) -> LibraryPin | None:
         require(self._authorizer, principal, Permission.LIBRARY_READ)
@@ -200,7 +242,8 @@ class LibraryService:
             await asyncio.to_thread(check_library, objects)
             at = utc(self._clock())
             before = await self._store.graph()
-            report = await asyncio.to_thread(compare, before, with_library(before, objects), at)
+            after = with_library(before, objects)
+            report = await asyncio.to_thread(compare, before, after, at)
             held = await self._store.library_pin()
             report["from_version"] = held.version if held else None
             change = projection_change(before, objects)
@@ -208,6 +251,8 @@ class LibraryService:
             report["replacements"] = [
                 r.model_dump(exclude_none=True) for r in references(before, replacements)
             ]
+            templates = await self._templates() if self._templates else []
+            report["integrations"] = template_impact(templates, before, after, replacements)
             if request.dry_run:
                 report.update(
                     dry_run=True,

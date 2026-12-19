@@ -85,6 +85,9 @@ test("library page previews a newer release, then pulls it", async ({ page, shot
   await expect(preview.getByText("IAM-03")).toBeVisible();
   await expect(preview.getByText("1 library object(s) removed in v0.3.0")).toBeVisible();
   await expect(preview.getByText("Renamed IDs your objects use")).toBeVisible();
+  const templates = preview.getByRole("listitem").filter({ hasText: "mfa-enforcement" });
+  await expect(templates).toContainText("Okta v1.4.0 · template mfa-enforcement stops working");
+  await expect(templates).toContainText("was renamed control--ogrl-ac-05; update Okta to a release that uses it.");
   await expect(page).toHaveURL(/\?preview=job--/);
   await shot("library-pull-preview");
 

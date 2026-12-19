@@ -2353,6 +2353,23 @@ export interface components {
                 detail: string;
             }[];
         };
+        TemplateImpact: {
+            integration: string;
+            name?: string;
+            version: string;
+            template: string;
+            /** @description Every ref resolves at the pinned revision. */
+            before: boolean;
+            /** @description Every ref resolves at the pulled revision. */
+            after: boolean;
+            unresolved: {
+                /** @enum {string} */
+                field: "control_ref" | "fulfills_ref";
+                id: string;
+                /** @description The revision renamed `id`; the integration needs a release that uses this. */
+                replaced_by?: string;
+            }[];
+        };
         StatusMove: {
             control_id?: string;
             requirement_id?: string;
@@ -2383,6 +2400,8 @@ export interface components {
             }[];
             /** @description Renamed ids (the revision's manifest `replacements`) that organization objects reference. Re-point them with `POST /library/replacements/apply` after pulling. */
             replacements?: components["schemas"]["ReplacementReferences"][];
+            /** @description Enabled integration templates (RFC 0005 section 8) whose library refs resolve differently after the pull, or not at all. */
+            integrations?: components["schemas"]["TemplateImpact"][];
             stale_reviews?: {
                 [key: string]: unknown;
             }[];

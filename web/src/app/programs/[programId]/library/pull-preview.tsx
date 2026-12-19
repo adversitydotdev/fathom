@@ -130,6 +130,36 @@ function Report({
         )}
       </div>
 
+      {(report.integrations?.length ?? 0) > 0 && (
+        <div className="flex flex-col gap-2">
+          <Eyebrow>Integration templates</Eyebrow>
+          <ul className="flex flex-col divide-y rounded-lg border">
+            {report.integrations!.map((t) => (
+              <li key={`${t.integration}/${t.template}`} className="flex flex-col gap-1 px-3 py-2 text-sm">
+                <span>
+                  <span className="font-medium">{t.name ?? t.integration}</span>{" "}
+                  <span className="font-mono text-xs text-muted-foreground">v{t.version}</span> · template{" "}
+                  <span className="font-mono text-xs">{t.template}</span>{" "}
+                  {t.after ? (
+                    <span className="text-met-ink">starts working</span>
+                  ) : (
+                    <span className="text-gap-ink">{t.before ? "stops working" : "still won't work"}</span>
+                  )}
+                </span>
+                {t.unresolved.map((u) => (
+                  <span key={u.field} className="text-xs text-muted-foreground">
+                    <span className="font-mono">{u.field}</span> {u.id}{" "}
+                    {u.replaced_by
+                      ? `was renamed ${u.replaced_by}; update ${t.name ?? t.integration} to a release that uses it.`
+                      : `is not in v${version}.`}
+                  </span>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {(report.replacements?.length ?? 0) > 0 && (
         <div className="flex flex-col gap-2">
           <Eyebrow>Renamed IDs your objects use</Eyebrow>

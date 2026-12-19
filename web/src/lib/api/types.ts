@@ -27,6 +27,7 @@ export type LibraryRelease = S["LibraryRelease"];
 export type LibraryPullReport = S["LibraryPullReport"];
 export type ReplacementReferences = S["ReplacementReferences"];
 export type ReplacementResult = S["ReplacementResult"];
+export type TemplateImpact = S["TemplateImpact"];
 export type ProviderPin = S["ProviderPin"];
 export type Integration = S["Integration"];
 export type Connection = S["Connection"];

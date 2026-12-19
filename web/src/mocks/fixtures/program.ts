@@ -745,6 +745,17 @@ export const libraryPreview030 = {
   changed: 31,
   revoked: ["control--ogrl-ia-01"],
   replacements: libraryReplacements,
+  integrations: [
+    {
+      integration: "dev.adversity.okta",
+      name: "Okta",
+      version: "1.4.0",
+      template: "mfa-enforcement",
+      before: true,
+      after: false,
+      unresolved: [{ field: "control_ref", id: "control--ogrl-ia-01", replaced_by: "control--ogrl-ac-05" }],
+    },
+  ],
 };
 
 export const libraryPin: LibraryPin = {

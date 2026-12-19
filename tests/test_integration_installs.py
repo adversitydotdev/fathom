@@ -345,3 +345,31 @@ def test_integrations_need_no_writable_filesystem(api, tmp_path, app, program, m
     result = api.get(f"/results/{job['result_id']}")
     assert result["outcome"] == "error"
     assert "needs a writable temporary directory" in result["summary"]
+
+
+def test_a_pull_preview_names_templates_it_breaks(make_app, tmp_path):
+    """RFC 0005 section 8: the impact report lists templates whose refs stop resolving."""
+    from fathom.adapters.library import DirectoryLibrary
+    from tests.conftest import library_objects, write_library
+
+    v1 = write_library(tmp_path / "v1", library_objects(), "0.1.0")
+    renamed = json.loads(json.dumps(library_objects()).replace("ogrl-ac-01", "ogrl-ac-07"))
+    v2 = write_library(
+        tmp_path / "v2",
+        renamed,
+        "0.2.0",
+        [{"id": C1, "replaced_by": "control--ogrl-ac-07", "since": "0.2.0"}],
+    )
+    client, c = make_app(allow_local_integrations=True, library_source=DirectoryLibrary(v1, "one"))
+    api = Api(client, "administrator")
+    api.post("/library/pull", {"version": "0.1.0"}, expect=202)
+    assert install(api, tmp_path, build(tmp_path, "0.1.0"))["status"] == "succeeded"
+    object.__setattr__(c.library, "_source", DirectoryLibrary(v2, "two"))
+
+    report = api.post("/library/pull", {"version": "0.2.0", "dry_run": True}, expect=202)["report"]
+    [impact] = [i for i in report["integrations"] if i["integration"] == ID]
+    assert impact["integration"] == ID and impact["template"] == "mfa-enforcement"
+    assert (impact["before"], impact["after"]) == (True, False)
+    assert {"field": "control_ref", "id": C1, "replaced_by": "control--ogrl-ac-07"} in impact[
+        "unresolved"
+    ]

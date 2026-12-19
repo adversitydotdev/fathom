@@ -4185,6 +4185,38 @@ components:
                 type: string
               detail:
                 type: string
+    TemplateImpact:
+      type: object
+      required: [integration, version, template, before, after, unresolved]
+      properties:
+        integration:
+          type: string
+        name:
+          type: string
+        version:
+          type: string
+        template:
+          type: string
+        before:
+          type: boolean
+          description: Every ref resolves at the pinned revision.
+        after:
+          type: boolean
+          description: Every ref resolves at the pulled revision.
+        unresolved:
+          type: array
+          items:
+            type: object
+            required: [field, id]
+            properties:
+              field:
+                type: string
+                enum: [control_ref, fulfills_ref]
+              id:
+                type: string
+              replaced_by:
+                type: string
+                description: The revision renamed `id`; the integration needs a release that uses this.
     StatusMove:
       type: object
       required: [before, after]
@@ -4254,6 +4286,13 @@ components:
             reference. Re-point them with `POST /library/replacements/apply` after pulling.
           items:
             $ref: "#/components/schemas/ReplacementReferences"
+        integrations:
+          type: array
+          description: >-
+            Enabled integration templates (RFC 0005 section 8) whose library refs resolve
+            differently after the pull, or not at all.
+          items:
+            $ref: "#/components/schemas/TemplateImpact"
         stale_reviews:
           type: array
           items:

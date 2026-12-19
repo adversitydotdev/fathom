@@ -491,6 +491,29 @@ class IntegrationService:
             raise NotFound(f"no integration {integration_id} is installed")
         return package
 
+    async def template_refs(self) -> list[dict[str, Any]]:
+        """Library refs of every enabled integration's templates: integration, version,
+        template, and its `control_ref` / `fulfills_ref`."""
+        await self.ready()
+        out = []
+        for integration_id in self._packages.names():
+            package = self.package(integration_id)
+            for template in package.manifest.templates:
+                refs = {
+                    "control_ref": template.test.get("control_ref"),
+                    "fulfills_ref": template.fulfills_ref,
+                }
+                out.append(
+                    {
+                        "integration": integration_id,
+                        "name": package.manifest.name,
+                        "version": package.manifest.version,
+                        "template": template.name,
+                        "refs": {k: v for k, v in refs.items() if v},
+                    }
+                )
+        return out
+
     async def ready(self) -> None:
         """Load whatever versions another process enabled since we last looked."""
         if isinstance(self._packages, PackageCatalog):
