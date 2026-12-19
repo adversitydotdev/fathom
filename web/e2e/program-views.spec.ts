@@ -84,11 +84,23 @@ test("library page previews a newer release, then pulls it", async ({ page, shot
   await expect(preview.getByRole("heading", { level: 2 })).toHaveText("v0.2.0v0.3.0");
   await expect(preview.getByText("IAM-03")).toBeVisible();
   await expect(preview.getByText("1 library object(s) removed in v0.3.0")).toBeVisible();
+  await expect(preview.getByText("Renamed IDs your objects use")).toBeVisible();
   await expect(page).toHaveURL(/\?preview=job--/);
   await shot("library-pull-preview");
 
   await preview.getByRole("button", { name: "Pull v0.3.0" }).click();
   await expect(preview.getByText("Pull of v0.3.0 queued.")).toBeVisible();
+});
+
+test("renamed library IDs in use are listed and re-pointed", async ({ page, shot }) => {
+  await page.goto(`/programs/${PROGRAM_171}/library`);
+  const panel = page.getByRole("region", { name: "Renamed library IDs" });
+  await expect(panel.getByText("control--ogrl-ia-01")).toBeVisible();
+  await expect(panel.getByText("control--ogrl-ac-05")).toBeVisible();
+  await expect(panel.getByText("2 objects · implementation, test")).toBeVisible();
+  await shot("library-renamed-ids");
+  await panel.getByRole("button", { name: "Re-point 2 objects" }).click();
+  await expect(panel.getByText("Re-pointed 2 objects.")).toBeVisible();
 });
 
 test("previewing the pinned release reports no status changes", async ({ page }) => {

@@ -26,6 +26,7 @@ function createDb() {
     procedures: [...f.procedures],
     jobs: [...f.jobs],
     libraryPin: { ...f.libraryPin },
+    libraryReplacements: structuredClone(f.libraryReplacements),
     providers: [...f.providers],
     integrations: [...f.integrations],
     connections: [...f.connections],

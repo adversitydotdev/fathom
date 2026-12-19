@@ -716,6 +716,19 @@ export const libraryReleases = ["0.3.0", "0.2.0", "0.1.0"];
  * What previewing a pull of 0.3.0 reports (POST /library/pull with dry_run). The e2e
  * suite names these ids: IAM-03 moves met -> gap, and one library control is removed.
  */
+/** Renamed library ids that fixture objects still reference (GET /library/replacements). */
+export const libraryReplacements = [
+  {
+    id: "control--ogrl-ia-01",
+    replaced_by: "control--ogrl-ac-05",
+    since: "0.3.0",
+    references: [
+      { object_id: "implementation--okta-mfa-privileged", type: "implementation", pointers: ["/control_ref"] },
+      { object_id: "test--mfa-enforced", type: "test", pointers: ["/control_ref", "/fulfills_ref"] },
+    ],
+  },
+];
+
 export const libraryPreview030 = {
   programs: [
     {
@@ -731,6 +744,7 @@ export const libraryPreview030 = {
   replaced: 2748,
   changed: 31,
   revoked: ["control--ogrl-ia-01"],
+  replacements: libraryReplacements,
 };
 
 export const libraryPin: LibraryPin = {

@@ -6,6 +6,7 @@ import { Eyebrow } from "@/components/typography";
 import type { Control, Job, LibraryPullReport, Program } from "@/lib/api/types";
 
 import { ConfirmPull, PreviewAutoRefresh } from "./pull-preview-actions";
+import { ReplacementList } from "./replacements-panel";
 
 type ControlState = Parameters<typeof ControlStateBadge>[0]["state"];
 type RequirementState = Parameters<typeof RequirementStateBadge>[0]["state"];
@@ -128,6 +129,16 @@ function Report({
           ))
         )}
       </div>
+
+      {(report.replacements?.length ?? 0) > 0 && (
+        <div className="flex flex-col gap-2">
+          <Eyebrow>Renamed IDs your objects use</Eyebrow>
+          <ReplacementList items={report.replacements!} />
+          <p className="text-xs text-muted-foreground">
+            The pull keeps these objects as they are. After pulling, re-point them from this page.
+          </p>
+        </div>
+      )}
 
       {(report.withdrawn?.length ?? 0) > 0 && (
         <p className="text-sm">

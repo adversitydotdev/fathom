@@ -93,6 +93,13 @@ export async function triggerLibraryPull(version: string, dryRun = false): Promi
   return { jobId: data.id };
 }
 
+export async function applyLibraryReplacements(): Promise<{ result?: S["ReplacementResult"]; error?: string }> {
+  const { data, error } = await api.POST("/library/replacements/apply", { body: {} });
+  if (error || !data) return { error: formatError(error, "Couldn't re-point references.") };
+  refresh();
+  return { result: data };
+}
+
 // Integrations (RFC 0005) --------------------------------------------------
 
 export async function createConnection(

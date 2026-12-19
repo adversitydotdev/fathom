@@ -234,6 +234,13 @@ export const handlers = [
       data: libraryReleases.map((version, i) => ({ version, tag: `library-v${version}`, current: version === pinned, newer: at < 0 || i < at })),
     });
   }),
+  http.get(`${V}/library/replacements`, () => HttpResponse.json({ data: db.libraryReplacements })),
+  // Reports what it would re-point but leaves the list in place: e2e tests run in parallel
+  // against this one mock db, and the library page must render the same for each of them.
+  http.post(`${V}/library/replacements/apply`, () => {
+    const updated = [...new Set(db.libraryReplacements.flatMap((r) => r.references.map((ref) => ref.object_id)))];
+    return HttpResponse.json({ updated, skipped: [] });
+  }),
   http.post(`${V}/library/pull`, async ({ request }) => {
     const body = (await request.json().catch(() => ({}))) as { version?: string; commit?: string; dry_run?: boolean };
     if (!body.version && !body.commit) return problem(400, "bad-request", "Provide version or commit.");

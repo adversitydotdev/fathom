@@ -3,10 +3,20 @@ import { BookOpen, ExternalLink, GitCommitHorizontal } from "lucide-react";
 
 import { StatusBadge } from "@/components/spectrumui/status-badge";
 import { Eyebrow, PageTitle } from "@/components/typography";
-import { getControls, getFrameworks, getJob, getLibraryPin, getLibraryReleases, getProgram, getPrograms } from "@/lib/data";
+import {
+  getControls,
+  getFrameworks,
+  getJob,
+  getLibraryPin,
+  getLibraryReleases,
+  getLibraryReplacements,
+  getProgram,
+  getPrograms,
+} from "@/lib/data";
 
 import { LibraryPullButton } from "./library-pull-button";
 import { PullPreview } from "./pull-preview";
+import { ReplacementsPanel } from "./replacements-panel";
 
 export const metadata: Metadata = { title: "Library" };
 
@@ -21,11 +31,12 @@ export default async function LibraryPage({
   const { preview } = await searchParams;
 
   const program = await getProgram(programId);
-  const [pin, frameworks, controls, releases, previewJob, programs] = await Promise.all([
+  const [pin, frameworks, controls, releases, replacements, previewJob, programs] = await Promise.all([
     getLibraryPin(),
     getFrameworks(),
     getControls(),
     getLibraryReleases(),
+    getLibraryReplacements(),
     preview ? getJob(preview) : Promise.resolve(undefined),
     preview ? getPrograms() : Promise.resolve([]),
   ]);
@@ -94,6 +105,8 @@ export default async function LibraryPage({
           </div>
         </div>
       </section>
+
+      <ReplacementsPanel items={replacements.data} />
 
       {previewJob && previewJob.type === "library_pull" && (
         <PullPreview
