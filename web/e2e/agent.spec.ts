@@ -6,7 +6,7 @@ test("AI assistant drawer opens, streams tool trace and gap analysis", async ({ 
   await page.getByRole("button", { name: "Ask AI", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Fathom AI Assistant" });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByText("claude-sonnet-4-5")).toBeVisible();
+  await expect(dialog.getByText("claude-opus-5-5")).toBeVisible();
 
   await dialog.getByRole("button", { name: /Summarize the open control gaps/ }).click();
   await expect(dialog.getByText("get_program_status")).toBeVisible();

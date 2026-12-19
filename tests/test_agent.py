@@ -7,7 +7,14 @@ import json
 
 import pytest
 from fastapi.testclient import TestClient
-from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelResponse,
+    RetryPromptPart,
+    TextPart,
+    ToolCallPart,
+    ToolReturnPart,
+)
 from pydantic_ai.models.function import AgentInfo, DeltaToolCall, FunctionModel
 
 from fathom import container
@@ -110,6 +117,39 @@ def test_agent_reads_gaps_and_drafts_planned_implementation():
     assert impls[0].created_by_ref == "party--com.acme.assistant"
 
 
+def test_agent_list_tools_return_programs_and_controls():
+    """list_programs / list_controls build each type's own query (regression: bare PageRequest)."""
+    c = _seeded_container()
+    returns: dict[str, object] = {}
+
+    def scripted_model(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        del info
+        for part in messages[-1].parts:
+            if isinstance(part, ToolReturnPart):
+                returns[part.tool_name] = part.content
+            elif isinstance(part, RetryPromptPart):
+                raise AssertionError(f"tool failed: {part.content}")
+        if len(messages) == 1:
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(tool_name="list_programs", args={}),
+                    ToolCallPart(tool_name="list_controls", args={"limit": 200}),
+                ]
+            )
+        return ModelResponse(parts=[TextPart(content="done")])
+
+    asyncio.run(
+        draft_gap_remediation(
+            c,
+            system_id="system--com.acme.prod",
+            model=FunctionModel(scripted_model),
+            actor_id="party--com.acme.assistant",
+        )
+    )
+    assert [p["id"] for p in returns["list_programs"]] == ["program--com.acme.fed"]
+    assert any(ctrl["id"] == C1 for ctrl in returns["list_controls"])
+
+
 def test_agent_write_gates_block_privileged_actions():
     c = _seeded_container()
     bot = agent_principal("party--com.acme.assistant")
@@ -196,7 +236,7 @@ def test_agent_config_env_detection():
     anth = AgentConfig.from_env({"ANTHROPIC_API_KEY": "sk-ant-test"})
     assert anth.enabled
     assert anth.provider == "anthropic"
-    assert anth.model_name == "anthropic:claude-sonnet-4-5"
+    assert anth.model_name == "anthropic:claude-opus-5-5"
 
     oai = AgentConfig.from_env({"OPENAI_API_KEY": "sk-test"})
     assert oai.enabled

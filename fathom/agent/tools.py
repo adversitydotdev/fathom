@@ -15,7 +15,6 @@ from fathom.operations.integrations import (
     QueryWrite,
     RulePreviewRequest,
 )
-from fathom.operations.pagination import PageRequest
 
 SAMPLE_ITEMS = 20  # items a dry run or preview hands back to the model
 
@@ -29,7 +28,7 @@ def register_tools(agent: Agent[AgentDeps, str]) -> None:
     async def list_programs(ctx: RunContext[AgentDeps]) -> list[dict[str, Any]]:
         """List compliance programs in the organization."""
         page = await ctx.deps.container.objects.list(
-            ctx.deps.principal, t.PROGRAM, PageRequest(limit=50)
+            ctx.deps.principal, t.PROGRAM, t.ProgramQuery(limit=50)
         )
         return [
             {
@@ -45,7 +44,7 @@ def register_tools(agent: Agent[AgentDeps, str]) -> None:
     async def list_controls(ctx: RunContext[AgentDeps], limit: int = 50) -> list[dict[str, Any]]:
         """List controls in the pinned library and organization catalog."""
         page = await ctx.deps.container.objects.list(
-            ctx.deps.principal, t.CONTROL, PageRequest(limit=limit)
+            ctx.deps.principal, t.CONTROL, t.ControlQuery(limit=limit)
         )
         return [
             {

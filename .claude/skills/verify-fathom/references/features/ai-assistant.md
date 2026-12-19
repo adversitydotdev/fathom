@@ -4,7 +4,7 @@ Pydantic AI assistant wired through RFC 0003 §4 write gates (`ActorKind.AGENT` 
 
 ## Sub-features
 
-- backend-config: `fathom/agent/config.py` auto-detects `ANTHROPIC_API_KEY` (`anthropic:claude-sonnet-4-5`) or `OPENAI_API_KEY` / `FATHOM_AI_BASE_URL` (`openai:gpt-4o`), or explicit `FATHOM_AI_MODEL`.
+- backend-config: `fathom/agent/config.py` auto-detects `ANTHROPIC_API_KEY` (`anthropic:claude-opus-5-5`) or `OPENAI_API_KEY` / `FATHOM_AI_BASE_URL` (`openai:gpt-4o`), or explicit `FATHOM_AI_MODEL`.
 - http-endpoints: `GET /v1/agent/status` and `POST /v1/agent/stream` (SSE streaming of `tool_call`, `tool_result`, `draft`, `delta`, `done`, `error`).
 - assistant-drawer: `web/src/components/agent/assistant-drawer.tsx` slide-over drawer toggled from the header `Ask AI` button, displaying active model, RFC 0003 §4 guardrails, live tool-call pills, clickable created-draft cards, and ephemeral browser session history.
 - contextual-triggers: `Analyze gaps` on Overview, `Draft with AI` on Control Detail & Policies, `Propose crosswalk` on Requirements.

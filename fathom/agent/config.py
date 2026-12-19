@@ -3,9 +3,9 @@
 Supports both Anthropic (Claude) and OpenAI-compatible providers (OpenAI,
 OpenRouter, Ollama, LiteLLM, vLLM) via environment variables:
 
-- `FATHOM_AI_MODEL`: explicit model spec (e.g. `anthropic:claude-sonnet-4-5`,
+- `FATHOM_AI_MODEL`: explicit model spec (e.g. `anthropic:claude-opus-5-5`,
   `openai:gpt-4o`, or `openai:llama3.2` when paired with `FATHOM_AI_BASE_URL`).
-- `ANTHROPIC_API_KEY`: enables Anthropic (defaults to `anthropic:claude-sonnet-4-5`).
+- `ANTHROPIC_API_KEY`: enables Anthropic (defaults to `anthropic:claude-opus-5-5`).
 - `OPENAI_API_KEY`: enables OpenAI (defaults to `openai:gpt-4o`).
 - `FATHOM_AI_BASE_URL` / `FATHOM_AI_API_KEY`: custom OpenAI-compatible endpoint/key.
 - `FATHOM_AI_ACTOR_ID`: party ID stamped onto agent drafts (`party--fathom-agent`).
@@ -25,7 +25,7 @@ from pydantic_ai.models import Model
 from fathom.adapters.secrets import SsmVault
 from fathom.agent.deps import DEFAULT_AGENT_ID
 
-DEFAULT_ANTHROPIC_MODEL = "anthropic:claude-sonnet-4-5"
+DEFAULT_ANTHROPIC_MODEL = "anthropic:claude-opus-5-5"
 DEFAULT_OPENAI_MODEL = "openai:gpt-4o"
 
 
