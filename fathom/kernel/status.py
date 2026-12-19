@@ -5,6 +5,7 @@ the objects and the instant. Nothing here stores `met`, `gap`, `waived`, or
 `out_of_scope`; the API returns these values and clients render them.
 """
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -49,6 +50,8 @@ class ControlGapReason:
     code: str
     detail: str
     implementation_id: str | None = None
+    test_id: str | None = None
+    evidence_id: str | None = None
 
 
 @dataclass
@@ -138,6 +141,15 @@ def _gap_reason_implementation_id(detail: str, code: str) -> str | None:
     return None
 
 
+_TEST_ID = re.compile(r"^test (\S+?)(?::| has no result)")
+_EVIDENCE_ID = re.compile(r"(?:^|: )evidence (\S+) (?:cited by|has expired)")
+
+
+def _gap_reason_object(pattern: re.Pattern[str], detail: str) -> str | None:
+    match = pattern.search(detail)
+    return match.group(1) if match else None
+
+
 def gap_reasons_for_failures(failed: Iterable[str]) -> list[ControlGapReason]:
     reasons: list[ControlGapReason] = []
     for detail in failed:
@@ -147,6 +159,8 @@ def gap_reasons_for_failures(failed: Iterable[str]) -> list[ControlGapReason]:
                 code=code,
                 detail=detail,
                 implementation_id=_gap_reason_implementation_id(detail, code),
+                test_id=_gap_reason_object(_TEST_ID, detail),
+                evidence_id=_gap_reason_object(_EVIDENCE_ID, detail),
             )
         )
     return reasons

@@ -29,6 +29,8 @@ class ControlGapReason(BaseModel):
     code: str
     detail: str
     implementation_id: str | None = None
+    test_id: str | None = None
+    evidence_id: str | None = None
 
 
 class ControlStatus(BaseModel):

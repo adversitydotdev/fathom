@@ -5687,6 +5687,12 @@ components:
           description: One of `no-implementation`, `planned`, `failing-test`, `missing-test-result`, `no-evidence`, `unresolved-parameter`, `provider-half`.
         detail:
           type: string
+        test_id:
+          type: string
+          description: The test the reason names, when it names one.
+        evidence_id:
+          type: string
+          description: The evidence the reason names, when it names one.
     ControlState:
       type: string
       enum: [met, gap, waived, out_of_scope]
