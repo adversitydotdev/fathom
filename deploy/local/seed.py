@@ -121,9 +121,9 @@ def iso_ts(offset: int) -> str:
 INTEGRATIONS = [
     (
         "dev.adversity.okta",
-        "0.1.4",
-        "https://github.com/adversitydotdev/ogrl-okta/releases/download/v0.1.4/dev.adversity.okta-0.1.4.tar.gz",
-        "d6d6a16eed701c58d2dc6bcabeb51c81ca1220515a7afbe295c79424802e8a95",
+        "0.1.5",
+        "https://github.com/adversitydotdev/fathom-okta/releases/download/v0.1.5/dev.adversity.okta-0.1.5.tar.gz",
+        "d0b3655827b32718496f69f65a50376f4fc0a4d9da46bd138e00b8d405bf5096",
     ),
     (
         "dev.adversity.aws",
@@ -133,9 +133,9 @@ INTEGRATIONS = [
     ),
     (
         "dev.adversity.github",
-        "0.1.2",
-        "https://github.com/adversitydotdev/ogrl-github/releases/download/v0.1.2/dev.adversity.github-0.1.2.tar.gz",
-        "d5542667c8f5a35c4551f1e5864c79967597d28bfb6dcbf1849b1fbc06658f8e",
+        "0.1.3",
+        "https://github.com/adversitydotdev/fathom-github/releases/download/v0.1.3/dev.adversity.github-0.1.3.tar.gz",
+        "ccba973b6b1528773f74cb76d1306bcec479977d05cb7706e8491744a9de2a91",
     ),
 ]
 
