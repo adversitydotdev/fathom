@@ -4,7 +4,7 @@ import type { Connection, Job, Test } from "@/lib/api/types";
 
 import { CelError, evaluate as evaluateCel } from "./cel";
 import { db } from "./db";
-import { libraryPreview030, libraryReleases, snapshotItems, sprsReports } from "./fixtures/program";
+import { integrationRegistry, libraryPreview030, libraryReleases, snapshotItems, sprsReports } from "./fixtures/program";
 import { programStatus, programSummary, systemGaps } from "./kernel";
 import { checkQuery, describe, dryRun, findOperation, saveQuery, schemaFields, searchOperations, sourceOf, withQueries } from "./queries";
 import { queryModels } from "./fixtures/queries";
@@ -285,6 +285,7 @@ export const handlers = [
 
   // Integrations (RFC 0005)
   http.get(`${V}/integrations`, () => HttpResponse.json({ data: db.integrations.map(withQueries) })),
+  http.get(`${V}/integrations/registry`, () => HttpResponse.json(integrationRegistry)),
   http.get(`${V}/integrations/:id`, ({ params }) => {
     const item = db.integrations.find((i) => i.id === params.id);
     return item ? HttpResponse.json(withQueries(item)) : notFound();

@@ -21,7 +21,7 @@ import {
   validateConnection,
   type ActionState,
 } from "@/lib/actions";
-import type { Connection, Integration } from "@/lib/api/types";
+import type { Connection, Integration, RegistryEntry } from "@/lib/api/types";
 
 type Option = { id: string; label: string };
 
@@ -320,7 +320,38 @@ export function NewConnectionDialog({ integrations, bindings }: { integrations: 
 }
 
 /** Install an archive from a URL; an optional sha-256 pins the exact bytes. */
-export function InstallIntegrationDialog() {
+/** Install the registry's offered version and enable it (RFC 0005 section 4). */
+export function RegistryInstallButton({ entry, label }: { entry: RegistryEntry; label: string }) {
+  const [pending, start] = useTransition();
+  const [state, setState] = useState<ActionState>({});
+  const offer = entry.offered;
+  if (!offer) return null;
+  if (state.jobId) {
+    return (
+      <span className="font-mono text-xs text-met-ink" title={state.jobId}>
+        {entry.installed ? "Update" : "Install"} queued
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1.5">
+      {state.error && <span className="text-xs text-gap-ink">{state.error}</span>}
+      <LoadingButton
+        variant="outline"
+        size="sm"
+        className="h-7 gap-1.5 px-2.5 text-xs"
+        loading={pending}
+        disabled={pending}
+        aria-label={`${label} ${entry.name} v${offer.version}`}
+        onClick={() => start(async () => setState(await installIntegration(offer.url, offer.digest)))}
+      >
+        {label} v{offer.version}
+      </LoadingButton>
+    </span>
+  );
+}
+
+export function InstallIntegrationDialog({ available = [] }: { available?: RegistryEntry[] }) {
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string>();
@@ -363,6 +394,25 @@ export function InstallIntegrationDialog() {
           </Button>
         }
       >
+        {available.length > 0 && (
+          <div className="flex flex-col gap-2" aria-label="From the registry">
+            <span className="text-xs font-medium text-muted-foreground">From the registry</span>
+            <ul className="flex flex-col divide-y rounded-lg border">
+              {available.map((entry) => (
+                <li key={entry.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                  <div className="min-w-0">
+                    <div className="text-sm">{entry.name}</div>
+                    <div className="truncate font-mono text-[11px] text-muted-foreground">
+                      {entry.id} · {entry.publisher}
+                    </div>
+                  </div>
+                  <RegistryInstallButton entry={entry} label="Install" />
+                </li>
+              ))}
+            </ul>
+            <span className="pt-2 text-xs font-medium text-muted-foreground">Or from an archive URL</span>
+          </div>
+        )}
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <FormError error={error} />
           <Field label="Archive URL" required htmlFor="install-url">

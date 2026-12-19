@@ -189,6 +189,16 @@ export const getParties = cache(async () => {
 
 export const getIntegrations = cache(async () => (await unwrap(api.GET("/integrations"))).data);
 
+/** The registry's integrations with install/update offers, or null when this deployment has none. */
+export const getIntegrationRegistry = cache(async () => {
+  try {
+    return await unwrap(api.GET("/integrations/registry"));
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 400) return null;
+    throw e;
+  }
+});
+
 export const getConnections = cache(async () => (await unwrap(api.GET("/connections"))).data);
 
 export const getSnapshots = cache(async () => (await unwrap(api.GET("/snapshots", { params: { query: {} } }))).data);

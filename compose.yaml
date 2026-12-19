@@ -3,7 +3,7 @@
 #   - SeaweedFS S3 + bucket init (evidence & render blobs)
 #   - Alembic migration runner
 #   - Fathom FastAPI server (`http://localhost:8080`)
-#   - Idempotent local dev seeder (pulls ogrl-library v0.5.2 + starter Acme Platform;
+#   - Idempotent local dev seeder (pulls the newest ogrl-library + starter Acme Platform;
 #     set `FATHOM_SKIP_SEED=true` to boot an empty workspace)
 #   - Fathom Next.js Web UI (`http://localhost:3000`)
 #   - Integrations (RFC 0005): the seeder installs the first-party Okta, AWS, and GitHub

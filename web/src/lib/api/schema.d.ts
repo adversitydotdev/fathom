@@ -1851,6 +1851,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/integrations/registry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Integrations in the registry, with the version to install or update to.
+         * @description RFC 0005 section 4. Reads the registry index (`FATHOM_INTEGRATION_REGISTRY`, cached; `refresh` re-reads it). For each integration, `offered` is the newest version whose `library` range admits the pinned library version; install it with `POST /integrations` using its `url` and `digest`.
+         */
+        get: operations["getIntegrationRegistry"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/integrations/{id}": {
         parameters: {
             query?: never;
@@ -2464,6 +2484,35 @@ export interface components {
             data: components["schemas"]["Job"][];
             page: components["schemas"]["Page"];
         };
+        RegistryOffer: {
+            version: string;
+            url: string;
+            digest: string;
+            /** @description ogrl-library versions this release's templates target. */
+            library?: string;
+            published?: string;
+        };
+        RegistryEntry: {
+            id: string;
+            name: string;
+            publisher: string;
+            description?: string;
+            repository?: string;
+            /** @description The enabled version, when installed. */
+            installed?: string;
+            /** @description The newest listed version, compatible with the pinned library or not. */
+            newest?: string;
+            offered?: components["schemas"]["RegistryOffer"];
+            /** @description `offered` is newer than `installed`. */
+            update: boolean;
+        };
+        IntegrationRegistry: {
+            /** @description The registry revision read. */
+            commit?: string;
+            /** @description The pinned library version offers were chosen for. */
+            library?: string;
+            data: components["schemas"]["RegistryEntry"][];
+        };
         /** @description An installed integration package (RFC 0005 section 3). */
         Integration: {
             /** @example dev.adversity.okta */
@@ -2518,7 +2567,16 @@ export interface components {
                 test_name?: string;
                 control_ref?: string;
                 runner?: string;
+                /** @description Refs that do not resolve against the pinned library; enabling the template fails until they do. `replaced_by` names the successor when the library renamed the id, which an update of the integration should use. */
+                unresolved?: {
+                    /** @enum {string} */
+                    field: "control_ref" | "fulfills_ref";
+                    id: string;
+                    replaced_by?: string;
+                }[];
             }[];
+            /** @description ogrl-library versions the templates target (manifest `library`, RFC 0005 section 3). */
+            library?: string;
             /**
              * @description What query sources over this integration are defined against; absent when it supports none.
              * @enum {string}
@@ -7467,6 +7525,30 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             412: components["responses"]["PreconditionFailed"];
+        };
+    };
+    getIntegrationRegistry: {
+        parameters: {
+            query?: {
+                refresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The registry's integrations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationRegistry"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
         };
     };
     getIntegration: {
