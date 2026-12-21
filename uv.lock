@@ -445,7 +445,11 @@ dependencies = [
     { name = "httpx" },
     { name = "jsonschema" },
     { name = "ogrl-integration" },
-    { name = "ogrl-rs" },
+    { name = "ogrl-rs", version = "0.4.8", source = { git = "https://github.com/adversitydotdev/ogrl-rs.git?subdirectory=crates%2Fogrl-py&rev=v0.4.8#77935ff790368c4d2cadf34e3115f7aeeab277c2" }, marker = "platform_machine != 'x86_64' and sys_platform != 'linux' and sys_platform != 'win32'" },
+    { name = "ogrl-rs", version = "0.4.8", source = { url = "https://github.com/adversitydotdev/ogrl-rs/releases/download/v0.4.8/ogrl_rs-0.4.8-cp313-abi3-macosx_10_12_x86_64.whl" }, marker = "platform_machine == 'x86_64' and sys_platform != 'linux' and sys_platform != 'win32'" },
+    { name = "ogrl-rs", version = "0.4.8", source = { url = "https://github.com/adversitydotdev/ogrl-rs/releases/download/v0.4.8/ogrl_rs-0.4.8-cp313-abi3-manylinux_2_28_aarch64.whl" }, marker = "platform_machine != 'x86_64' and sys_platform == 'linux'" },
+    { name = "ogrl-rs", version = "0.4.8", source = { url = "https://github.com/adversitydotdev/ogrl-rs/releases/download/v0.4.8/ogrl_rs-0.4.8-cp313-abi3-manylinux_2_28_x86_64.whl" }, marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "ogrl-rs", version = "0.4.8", source = { url = "https://github.com/adversitydotdev/ogrl-rs/releases/download/v0.4.8/ogrl_rs-0.4.8-cp313-abi3-win_amd64.whl" }, marker = "sys_platform == 'win32'" },
     { name = "pydantic-ai-slim", extra = ["anthropic", "openai"] },
     { name = "python-multipart" },
     { name = "pyyaml" },
@@ -478,7 +482,11 @@ requires-dist = [
     { name = "jsonschema", specifier = ">=4.23" },
     { name = "logfire", extras = ["fastapi", "sqlalchemy", "httpx"], marker = "extra == 'telemetry'", specifier = ">=3.0.0" },
     { name = "ogrl-integration", git = "https://github.com/adversitydotdev/ogrl-integration-sdk?tag=v0.1.0a12" },
-    { name = "ogrl-rs", git = "https://github.com/adversitydotdev/ogrl-rs?subdirectory=crates%2Fogrl-py&rev=5c48a34e1004e05a47b6488337952b1b54b498a6" },
+    { name = "ogrl-rs", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'", git = "https://github.com/adversitydotdev/ogrl-rs.git?subdirectory=crates%2Fogrl-py&rev=v0.4.8" },
+    { name = "ogrl-rs", marker = "platform_machine == 'x86_64' and sys_platform == 'darwin'", url = "https://github.com/adversitydotdev/ogrl-rs/releases/download/v0.4.8/ogrl_rs-0.4.8-cp313-abi3-macosx_10_12_x86_64.whl" },
+    { name = "ogrl-rs", marker = "platform_machine == 'aarch64' and sys_platform == 'linux'", url = "https://github.com/adversitydotdev/ogrl-rs/releases/download/v0.4.8/ogrl_rs-0.4.8-cp313-abi3-manylinux_2_28_aarch64.whl" },
+    { name = "ogrl-rs", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'", url = "https://github.com/adversitydotdev/ogrl-rs/releases/download/v0.4.8/ogrl_rs-0.4.8-cp313-abi3-manylinux_2_28_x86_64.whl" },
+    { name = "ogrl-rs", marker = "platform_machine == 'AMD64' and sys_platform == 'win32'", url = "https://github.com/adversitydotdev/ogrl-rs/releases/download/v0.4.8/ogrl_rs-0.4.8-cp313-abi3-win_amd64.whl" },
     { name = "pydantic-ai-slim", extras = ["anthropic", "openai"], specifier = ">=1.0.0" },
     { name = "python-multipart", specifier = ">=0.0.33" },
     { name = "pyyaml", specifier = ">=6.0.3" },
@@ -915,8 +923,60 @@ source = { git = "https://github.com/adversitydotdev/ogrl-integration-sdk?tag=v0
 
 [[package]]
 name = "ogrl-rs"
-version = "0.4.0"
-source = { git = "https://github.com/adversitydotdev/ogrl-rs?subdirectory=crates%2Fogrl-py&rev=5c48a34e1004e05a47b6488337952b1b54b498a6#5c48a34e1004e05a47b6488337952b1b54b498a6" }
+version = "0.4.8"
+source = { git = "https://github.com/adversitydotdev/ogrl-rs.git?subdirectory=crates%2Fogrl-py&rev=v0.4.8#77935ff790368c4d2cadf34e3115f7aeeab277c2" }
+resolution-markers = [
+    "python_full_version >= '3.15' and platform_machine == 'arm64' and sys_platform == 'darwin'",
+    "python_full_version < '3.15' and platform_machine == 'arm64' and sys_platform == 'darwin'",
+]
+
+[[package]]
+name = "ogrl-rs"
+version = "0.4.8"
+source = { url = "https://github.com/adversitydotdev/ogrl-rs/releases/download/v0.4.8/ogrl_rs-0.4.8-cp313-abi3-macosx_10_12_x86_64.whl" }
+resolution-markers = [
+    "python_full_version >= '3.15' and platform_machine == 'x86_64' and sys_platform == 'darwin'",
+    "python_full_version < '3.15' and platform_machine == 'x86_64' and sys_platform == 'darwin'",
+]
+wheels = [
+    { url = "https://github.com/adversitydotdev/ogrl-rs/releases/download/v0.4.8/ogrl_rs-0.4.8-cp313-abi3-macosx_10_12_x86_64.whl", hash = "sha256:2e5329a93a7972593650fec02dac98ca8f72cdce890c2fc648c912da973a1de0" },
+]
+
+[[package]]
+name = "ogrl-rs"
+version = "0.4.8"
+source = { url = "https://github.com/adversitydotdev/ogrl-rs/releases/download/v0.4.8/ogrl_rs-0.4.8-cp313-abi3-manylinux_2_28_aarch64.whl" }
+resolution-markers = [
+    "python_full_version >= '3.15' and platform_machine == 'aarch64' and sys_platform == 'linux'",
+    "python_full_version < '3.15' and platform_machine == 'aarch64' and sys_platform == 'linux'",
+]
+wheels = [
+    { url = "https://github.com/adversitydotdev/ogrl-rs/releases/download/v0.4.8/ogrl_rs-0.4.8-cp313-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:fe5f2434f0d7a0b1b64736ceca4fe0346573e45bf64348fa4e350392bac31924" },
+]
+
+[[package]]
+name = "ogrl-rs"
+version = "0.4.8"
+source = { url = "https://github.com/adversitydotdev/ogrl-rs/releases/download/v0.4.8/ogrl_rs-0.4.8-cp313-abi3-manylinux_2_28_x86_64.whl" }
+resolution-markers = [
+    "python_full_version >= '3.15' and platform_machine == 'x86_64' and sys_platform == 'linux'",
+    "python_full_version < '3.15' and platform_machine == 'x86_64' and sys_platform == 'linux'",
+]
+wheels = [
+    { url = "https://github.com/adversitydotdev/ogrl-rs/releases/download/v0.4.8/ogrl_rs-0.4.8-cp313-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:35c895b712d116a66980f55dc1f683ce133115d8bf72ba1aea7590c9d46c9c25" },
+]
+
+[[package]]
+name = "ogrl-rs"
+version = "0.4.8"
+source = { url = "https://github.com/adversitydotdev/ogrl-rs/releases/download/v0.4.8/ogrl_rs-0.4.8-cp313-abi3-win_amd64.whl" }
+resolution-markers = [
+    "python_full_version >= '3.15' and platform_machine == 'AMD64' and sys_platform == 'win32'",
+    "python_full_version < '3.15' and platform_machine == 'AMD64' and sys_platform == 'win32'",
+]
+wheels = [
+    { url = "https://github.com/adversitydotdev/ogrl-rs/releases/download/v0.4.8/ogrl_rs-0.4.8-cp313-abi3-win_amd64.whl", hash = "sha256:374361d5598e0b4bec91a950cf7c5cf609dd48b55e6a161223e86986fa55509f" },
+]
 
 [[package]]
 name = "openai"
