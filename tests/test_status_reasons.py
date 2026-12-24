@@ -187,3 +187,22 @@ def test_organization_subservice_is_out_of_scope_without_responsibility_gap():
     control = next(c for c in status.evaluate(graph, program, AT).controls if c.control_id == C1)
     assert not any("not the organization's" in f for f in control.failed)
     assert control.out_of_scope_reason == status.OOS_ORG_SUBSERVICE
+
+
+def test_gap_reasons_name_the_object_to_fix() -> None:
+    reasons = status.gap_reasons_for_failures(
+        [
+            "test t-1: no methodology has been defined",
+            "test t-2 has no result for impl-1",
+            "evidence ev-1 cited by r-1 is expired, revoked, or incomplete",
+            "provider's half half-1: evidence ev-2 has expired",
+            "impl-1: status is planned",
+        ]
+    )
+    assert [(r.test_id, r.evidence_id, r.implementation_id) for r in reasons] == [
+        ("t-1", None, None),
+        ("t-2", None, "impl-1"),
+        (None, "ev-1", None),
+        (None, "ev-2", "half-1"),
+        (None, None, "impl-1"),
+    ]

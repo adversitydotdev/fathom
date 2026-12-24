@@ -51,6 +51,7 @@ export function programStatus(programId: string, at: string | null, frameworkId:
           state: s.state,
           implementation_id: s.implementation_id,
           failed: s.failed,
+          ...(s.reasons.length ? { reasons: s.reasons } : {}),
           ...(s.out_of_scope_reason ? { out_of_scope_reason: s.out_of_scope_reason } : {}),
         }
       : { control_id, state: "gap", failed: ["No implementation for this system"] };

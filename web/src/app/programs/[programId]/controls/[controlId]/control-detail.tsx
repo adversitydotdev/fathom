@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  ArrowRight,
   Check,
   CircleCheck,
   CircleDashed,
@@ -20,7 +21,7 @@ import { ControlStateBadge } from "@/components/status";
 import { PageTitle } from "@/components/typography";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { createdByAgent } from "@/lib/agents";
-import type { Evidence, Implementation, Party, Result } from "@/lib/api/types";
+import type { ControlStatus, Evidence, Implementation, Party, Result, Test } from "@/lib/api/types";
 import {
   evaluationInstant,
   getControl,
@@ -31,6 +32,7 @@ import {
   getFrameworks,
   getImplementationEvidence,
   getImplementationResults,
+  getIntegrations,
   getParties,
   getProgram,
   getProgramStatus,
@@ -46,6 +48,7 @@ import {
   QuickAddEvidenceButton,
   RecordManualResultButton,
 } from "./control-crud";
+import { EnableTemplateButton } from "../../integrations/integration-actions";
 import { RunTestButton } from "./run-test-button";
 
 /**
@@ -68,7 +71,7 @@ export async function ControlDetail({
   const instant = evaluationInstant(atParam);
 
   const [program, control] = await Promise.all([getProgram(programId), getControl(controlId)]);
-  const [system, status, allImpls, tests, mappings, requirements, frameworks, parties] = await Promise.all([
+  const [system, status, allImpls, tests, mappings, requirements, frameworks, parties, integrations] = await Promise.all([
     getSystem(program.system_ref),
     getProgramStatus(programId, instant),
     getControlImplementations(controlId),
@@ -77,6 +80,7 @@ export async function ControlDetail({
     getRequirements(),
     getFrameworks(),
     getParties(),
+    getIntegrations().catch(() => []),
   ]);
 
   const evalAt = status.at;
@@ -103,6 +107,19 @@ export async function ControlDetail({
   const reqById = new Map(requirements.map((r) => [r.id, r]));
   const fwShort = new Map(frameworks.map((f) => [f.id, (f.name ?? f.id).replace(/^NIST SP /, "").replace(/ Revision /, " r")]));
   const backHref = `/programs/${programId}/controls${atParam ? `?at=${atParam}` : ""}`;
+  const fulfilledBy = new Map(applicableTests.filter((t) => t.fulfills_ref).map((t) => [t.fulfills_ref!, t]));
+  // Installed integration templates that would carry out a test with no methodology (RFC 0005 section 3).
+  const templatesFor = (testId: string) =>
+    integrations.flatMap((i) =>
+      i.templates.filter((t) => t.fulfills_ref === testId).map((t) => ({ integration: i, template: t })),
+    );
+  const fixes = (entry?.failed ?? []).map((_, i) =>
+    gapFix(entry?.reasons?.[i], {
+      tests: new Set(applicableTests.map((t) => t.id)),
+      evidence: new Set(evidence.map((e) => e.id)),
+      halves: new Set(providerHalves.map((h) => h.id)),
+    }) ?? { href: "#implementation", label: "Go to implementation" },
+  );
   const partyOptions = [...parties.values()].map((p) => ({ id: p.id, name: p.name ?? p.id }));
 
   const meta = (
@@ -150,11 +167,19 @@ export async function ControlDetail({
         )}
         {entry && entry.failed && entry.failed.length > 0 && (
           <div className="mt-4 flex flex-col gap-1 rounded-xl border border-gap/30 bg-gap-soft px-4 py-3 text-sm text-gap-ink" role="status">
-            {entry.failed.map((f) => (
-              <span key={f} className="flex items-start gap-2">
+            {entry.failed.map((f, i) => (
+              <a
+                key={f}
+                href={fixes[i].href}
+                className="group -mx-2 flex items-start gap-2 rounded-md px-2 py-0.5 hover:bg-gap/10"
+              >
                 <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
-                {f}
-              </span>
+                <span className="min-w-0 flex-1">{f}</span>
+                <span className="flex shrink-0 items-center gap-1 text-xs font-medium underline-offset-2 group-hover:underline">
+                  {fixes[i].label}
+                  <ArrowRight className="size-3" aria-hidden />
+                </span>
+              </a>
             ))}
           </div>
         )}
@@ -180,7 +205,8 @@ export async function ControlDetail({
 
           {systemImpl ? (
             <ImplementationCard
-              className="order-5"
+              id="implementation"
+              className={cn("order-5", TARGET)}
               impl={systemImpl}
               parties={parties}
               title="Implementation"
@@ -203,7 +229,7 @@ export async function ControlDetail({
               }
             />
           ) : (
-            <Card className="order-5">
+            <Card id="implementation" className={cn("order-5", TARGET)}>
               <CardHeader>
                 <CardTitle>Implementation</CardTitle>
                 <CardAction className="flex items-center gap-1.5">
@@ -227,12 +253,16 @@ export async function ControlDetail({
           )}
 
           {providerHalves.map((impl) => (
-            <ImplementationCard className="order-6" key={impl.id} impl={impl} parties={parties} title="Provider's half" />
+            <ImplementationCard
+              id={`provider-half-${impl.id}`}
+              className={cn("order-6", TARGET)}
+              key={impl.id}
+              impl={impl} parties={parties} title="Provider's half" />
           ))}
         </div>
 
         <div className={panel ? "contents" : "flex flex-col gap-6"}>
-          <Card className="order-1">
+          <Card id="tests" className={cn("order-1", TARGET)}>
             <CardHeader>
               <CardTitle>Required tests</CardTitle>
             </CardHeader>
@@ -243,15 +273,28 @@ export async function ControlDetail({
                 <ul className="divide-y">
                   {applicableTests.map((t) => {
                     const r = latestByTest.get(t.id);
+                    const by = fulfilledBy.get(t.id);
+                    const unmethodical = t.method === "automated" && !t.run && !by;
                     return (
-                      <li key={t.id} className="flex items-start gap-3 py-2.5">
+                      <li key={t.id} id={`test-${t.id}`} className={cn("flex items-start gap-3 py-2.5", TARGET_ROW)}>
                         <Outcome outcome={r?.outcome} />
                         <div className="min-w-0 flex-1 text-sm">
                           <div className="truncate">{t.name}</div>
                           <div className="text-xs text-muted-foreground">
                             {t.method} · {t.interval}
-                            {r ? <> · {r.outcome} {isoDate(r.observed)}</> : t.method === "automated" && !t.run ? " · no methodology defined" : " · no result"}
+                            {r ? (
+                              <> · {r.outcome} {isoDate(r.observed)}</>
+                            ) : by ? (
+                              <> · carried out by {by.name ?? by.id}</>
+                            ) : unmethodical ? (
+                              " · no methodology defined"
+                            ) : (
+                              " · no result"
+                            )}
                           </div>
+                          {unmethodical && (
+                            <Methodology programId={programId} test={t} templates={templatesFor(t.id)} />
+                          )}
                           {r?.summary && r.outcome !== "pass" && <div className="mt-1 text-xs text-gap-ink">{r.summary}</div>}
                         </div>
                         {t.run && systemImpl && <RunTestButton testId={t.id} implementationId={systemImpl.id} />}
@@ -270,7 +313,7 @@ export async function ControlDetail({
             </CardContent>
           </Card>
 
-          <Card className="order-2">
+          <Card id="evidence" className={cn("order-2", TARGET)}>
             <CardHeader>
               <CardTitle>Evidence</CardTitle>
               <CardAction className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -287,7 +330,7 @@ export async function ControlDetail({
                     .slice()
                     .sort((a, b) => (b.valid_until ?? "").localeCompare(a.valid_until ?? ""))
                     .map((e) => (
-                      <li key={e.id} className="flex items-center gap-3 py-2 text-sm">
+                      <li key={e.id} id={`evidence-${e.id}`} className={cn("flex items-center gap-3 py-2 text-sm", TARGET_ROW)}>
                         <EvidenceIcon method={e.method} />
                         <span className="min-w-0 flex-1 truncate" title={e.resource?.uri}>
                           {e.name}
@@ -391,6 +434,7 @@ function Statement({
 }
 
 function ImplementationCard({
+  id,
   impl,
   parties,
   title,
@@ -402,11 +446,12 @@ function ImplementationCard({
   title: string;
   action?: React.ReactNode;
   className?: string;
+  id?: string;
 }) {
   const byAgent = createdByAgent(impl.created_by_ref, parties);
   const owner = impl.owner_ref ? (parties.get(impl.owner_ref)?.name ?? impl.owner_ref) : "—";
   return (
-    <Card className={className}>
+    <Card id={id} className={className}>
       <CardHeader>
         <CardTitle>{title}</CardTitle>
         <CardAction className="flex items-center gap-3">
@@ -457,6 +502,76 @@ function ImplementationCard({
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/** Where on this page each section 8 gap is addressed; the API names the object, the page finds it. */
+const TARGET = "scroll-mt-4 target:ring-2 target:ring-gap/50";
+const TARGET_ROW = "scroll-mt-4 rounded-md target:bg-gap-soft";
+
+type GapFix = { href: string; label: string };
+
+function gapFix(
+  reason: NonNullable<ControlStatus["reasons"]>[number] | undefined,
+  on: { tests: Set<string>; evidence: Set<string>; halves: Set<string> },
+): GapFix | undefined {
+  if (!reason) return undefined;
+  if (reason.code === "provider-half" && reason.implementation_id && on.halves.has(reason.implementation_id)) {
+    return { href: `#provider-half-${reason.implementation_id}`, label: "Go to provider's half" };
+  }
+  if (reason.evidence_id) {
+    return {
+      href: on.evidence.has(reason.evidence_id) ? `#evidence-${reason.evidence_id}` : "#evidence",
+      label: "Go to evidence",
+    };
+  }
+  if (reason.code === "no-evidence") return { href: "#evidence", label: "Add evidence" };
+  if (reason.test_id) {
+    return { href: on.tests.has(reason.test_id) ? `#test-${reason.test_id}` : "#tests", label: "Go to test" };
+  }
+  return { href: "#implementation", label: "Edit implementation" };
+}
+
+/**
+ * A required automated test with nothing to run. A library test is read-only, so it is
+ * carried out by an organization test that fulfills it: an installed integration's
+ * template when one exists, otherwise a rule or check set up from Integrations.
+ */
+function Methodology({
+  programId,
+  test,
+  templates,
+}: {
+  programId: string;
+  test: Test;
+  templates: { integration: { id: string; name: string }; template: { name: string; test_name?: string } }[];
+}) {
+  if (templates.length === 0) {
+    return (
+      <Link
+        href={`/programs/${programId}/integrations`}
+        className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-foreground underline-offset-2 hover:underline"
+      >
+        Set up an automated check in Integrations
+        <ArrowRight className="size-3" aria-hidden />
+      </Link>
+    );
+  }
+  return (
+    <div className="mt-1.5 flex flex-col gap-1.5">
+      {templates.map(({ integration, template }) => (
+        <div key={`${integration.id}/${template.name}`} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+          <span className="text-muted-foreground">
+            {integration.name} can run <span className="text-foreground">{template.test_name ?? template.name}</span>
+          </span>
+          <EnableTemplateButton
+            integrationId={integration.id}
+            name={template.name}
+            label={`${template.test_name ?? template.name} for ${test.name ?? test.id}`}
+          />
+        </div>
+      ))}
+    </div>
   );
 }
 

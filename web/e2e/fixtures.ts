@@ -15,6 +15,10 @@ export const CONTROL = {
   leastPrivilege: "control--least-privilege",
   /** waived, with an exception */
   backups: "control--backups",
+  /** gap: required automated test with no methodology; a GitHub template fulfills it */
+  changeControl: "control--change-control",
+  /** gap: evidence expired */
+  auditReview: "control--audit-review",
 };
 
 export const SHOTS_DIR = path.join(__dirname, ".screenshots");

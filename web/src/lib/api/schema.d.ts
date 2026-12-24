@@ -3332,6 +3332,10 @@ export interface components {
             /** @description One of `no-implementation`, `planned`, `failing-test`, `missing-test-result`, `no-evidence`, `unresolved-parameter`, `provider-half`. */
             code: string;
             detail: string;
+            /** @description The test the reason names, when it names one. */
+            test_id?: string;
+            /** @description The evidence the reason names, when it names one. */
+            evidence_id?: string;
         };
         /** @enum {string} */
         ControlState: "met" | "gap" | "waived" | "out_of_scope";
