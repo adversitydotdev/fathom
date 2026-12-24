@@ -12,6 +12,7 @@ from fathom.operations.integrations import (
     OAuthStart,
     OperationView,
     QueryCheck,
+    RegistryView,
     RulePreview,
     TemplateUpdate,
 )
@@ -34,6 +35,15 @@ LIST_INTEGRATIONS = Endpoint(
     tag="Integrations",
     permission=P.PROGRAMS_READ,
     response=DataList[IntegrationView],
+)
+GET_REGISTRY = Endpoint(
+    id="getIntegrationRegistry",
+    summary="Integrations in the registry, with the version to install or update to.",
+    method=GET,
+    path="/integrations/registry",
+    tag="Integrations",
+    permission=P.PROGRAMS_READ,
+    response=RegistryView,
 )
 GET_INTEGRATION = Endpoint(
     id="getIntegration",
@@ -313,6 +323,7 @@ GET_SNAPSHOT_CONTENT = Endpoint(
 
 ALL = (
     LIST_INTEGRATIONS,
+    GET_REGISTRY,
     GET_INTEGRATION,
     ENABLE_TEMPLATE,
     INSTALL_INTEGRATION,

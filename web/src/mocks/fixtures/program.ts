@@ -709,6 +709,73 @@ export const procedures: Procedure[] = [
 
 // Library & provider pins --------------------------------------------------
 
+// Published library versions (GET /library/releases); 0.2.0 is pinned.
+/** The integration registry (GET /integrations/registry): GitHub has an update, Google Workspace isn't installed. */
+const registryOffer = (id: string, version: string, published: string) => ({
+  version,
+  url: `https://github.com/adversitydotdev/fathom-${id.split(".").pop()}/releases/download/v${version}/${id}-${version}.tar.gz`,
+  digest: "4f1c9e0b7a2d3c5e6f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6",
+  library: ">=0.2.0",
+  published,
+});
+export const integrationRegistry = {
+  commit: "8bd5064e3c0f4b9a1d2e7f6c5b4a39281706f5e4",
+  library: "0.2.0",
+  data: [
+    { id: "dev.adversity.github", name: "GitHub", publisher: "adversity.dev", installed: "0.9.2", newest: "0.9.3", offered: registryOffer("dev.adversity.github", "0.9.3", "2026-12-18"), update: true },
+    { id: "dev.adversity.google-workspace", name: "Google Workspace", publisher: "adversity.dev", description: "Users, 2-step verification, and admin roles from Google Workspace.", newest: "0.2.0", offered: registryOffer("dev.adversity.google-workspace", "0.2.0", "2026-12-10"), update: false },
+    { id: "dev.adversity.okta", name: "Okta", publisher: "adversity.dev", installed: "1.4.0", newest: "1.4.0", offered: registryOffer("dev.adversity.okta", "1.4.0", "2026-11-06"), update: false },
+  ],
+};
+
+export const libraryReleases = ["0.3.0", "0.2.0", "0.1.0"];
+
+/**
+ * What previewing a pull of 0.3.0 reports (POST /library/pull with dry_run). The e2e
+ * suite names these ids: IAM-03 moves met -> gap, and one library control is removed.
+ */
+/** Renamed library ids that fixture objects still reference (GET /library/replacements). */
+export const libraryReplacements = [
+  {
+    id: "control--ogrl-ia-01",
+    replaced_by: "control--ogrl-ac-05",
+    since: "0.3.0",
+    references: [
+      { object_id: "implementation--okta-mfa-privileged", type: "implementation", pointers: ["/control_ref"] },
+      { object_id: "test--mfa-enforced", type: "test", pointers: ["/control_ref", "/fulfills_ref"] },
+    ],
+  },
+];
+
+export const libraryPreview030 = {
+  programs: [
+    {
+      program_id: "program--acme-platform-800-171",
+      controls: [{ control_id: "control--least-privilege", before: "met", after: "gap" }],
+      requirements: [{ requirement_id: `${R171}03-01-05`, before: "covered", after: "gap" }],
+    },
+  ],
+  stale_reviews: [],
+  withdrawn: [],
+  objects: 2761,
+  added: 9,
+  replaced: 2748,
+  changed: 31,
+  revoked: ["control--ogrl-ia-01"],
+  replacements: libraryReplacements,
+  integrations: [
+    {
+      integration: "dev.adversity.okta",
+      name: "Okta",
+      version: "1.4.0",
+      template: "mfa-enforcement",
+      before: true,
+      after: false,
+      unresolved: [{ field: "control_ref", id: "control--ogrl-ia-01", replaced_by: "control--ogrl-ac-05" }],
+    },
+  ],
+};
+
 export const libraryPin: LibraryPin = {
   id: "ogrl-library",
   version: "0.2.0",
@@ -783,8 +850,15 @@ export const integrations: Integration[] = [
     checks: [{ name: "branch-protection", version: 1, check: `${GITHUB}/branch-protection@1`, sources: [`${GITHUB}/repositories@1`, `${GITHUB}/rulesets@1`] }],
     templates: [
       { name: "change-control", fulfills_ref: "test--change-review-enforced", test_name: "Production branches require review and passing checks", control_ref: "control--change-control", runner: "integration" },
-      // Dangling refs, as in a release built against an older library: enabling it fails.
-      { name: "secret-hygiene", fulfills_ref: "test--ogrl-ia-02-secret-hygiene", test_name: "No open secret scanning alerts", control_ref: "control--ogrl-ia-02", runner: "integration" },
+      // Refs the library renamed, as in a release built against an older library. The API
+      // reports them as unresolved, so the page explains instead of offering Enable.
+      {
+        name: "secret-hygiene", fulfills_ref: "test--ogrl-ia-02-secret-hygiene", test_name: "No open secret scanning alerts", control_ref: "control--ogrl-ia-02", runner: "integration",
+        unresolved: [
+          { field: "control_ref", id: "control--ogrl-ia-02", replaced_by: "control--ogrl-ac-06" },
+          { field: "fulfills_ref", id: "test--ogrl-ia-02-secret-hygiene", replaced_by: "test--ogrl-ac-06-secret-hygiene" },
+        ],
+      },
     ],
   },
 ];

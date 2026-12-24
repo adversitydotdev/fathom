@@ -16,6 +16,7 @@ from fathom.operations.library import LibraryPullRequest
 from fathom.operations.objects import TypeSpec
 from fathom.operations.providers import ProviderImportRequest
 from fathom.operations.renders import RenderRequest
+from fathom.operations.replacements import ReplacementApply
 from fathom.operations.restore import RestoreRequest
 
 At = Annotated[datetime | None, Query(description="Evaluation time. Defaults to now.")]
@@ -26,12 +27,25 @@ def register(registrar: Registrar, c: Container) -> None:
 
     async def get_library(principal: CurrentPrincipal):
         pin = await c.library.pin(principal)
-        return pin if pin is not None else {}
+        return pin.model_dump(exclude={"replacements"}, exclude_none=True) if pin else {}
 
     async def pull_library(body: LibraryPullRequest, principal: CurrentPrincipal):
         return await c.library.pull(principal, body)
 
     registrar.handle(v.GET_LIBRARY, get_library)
+
+    async def library_releases(principal: CurrentPrincipal):
+        return await c.library.releases(principal)
+
+    async def library_replacements(principal: CurrentPrincipal):
+        return await c.library.replacements(principal)
+
+    async def apply_library_replacements(body: ReplacementApply, principal: CurrentPrincipal):
+        return await c.library.apply_replacements(principal, body)
+
+    registrar.handle(v.GET_LIBRARY_RELEASES, library_releases)
+    registrar.handle(v.LIST_LIBRARY_REPLACEMENTS, library_replacements)
+    registrar.handle(v.APPLY_LIBRARY_REPLACEMENTS, apply_library_replacements)
     registrar.handle(v.PULL_LIBRARY, pull_library)
 
     # --- computed views ----------------------------------------------------------------------

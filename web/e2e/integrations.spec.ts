@@ -133,7 +133,7 @@ test("install, roll back a version, and apply a template update", async ({ page 
   await page.getByRole("button", { name: "Install", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Install integration" });
   await dialog.getByLabel("Archive URL").fill("https://example.test/dev.acme.okta-2.0.0.tar.gz");
-  await dialog.getByRole("button", { name: "Install" }).click();
+  await dialog.getByRole("button", { name: "Install", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText("Install queued")).toBeVisible();
 
@@ -149,16 +149,32 @@ test("install, roll back a version, and apply a template update", async ({ page 
   await expect(okta.getByLabel("Okta template updates")).toHaveCount(0);
 });
 
-test("enabling a template with dangling refs shows the error under the template", async ({ page, shot }) => {
+test("a template with renamed refs explains the update instead of offering Enable", async ({ page, shot }) => {
   await page.goto(PAGE);
   const github = page.getByRole("region", { name: "Installed integrations" }).getByRole("article", { name: "GitHub" });
-  await github.getByRole("button", { name: "Enable No open secret scanning alerts" }).click();
-  const alert = github.getByRole("alert");
-  await expect(alert).toContainText("control--ogrl-ia-02 does not resolve");
   await expect(github.getByText("No open secret scanning alerts")).toBeVisible();
-  const card = await github.boundingBox();
-  const box = await alert.boundingBox();
-  expect(box!.x + box!.width).toBeLessThanOrEqual(card!.x + card!.width);
+  await expect(github.getByRole("button", { name: "Enable No open secret scanning alerts" })).toHaveCount(0);
+  await expect(
+    github.getByText(
+      "Uses control--ogrl-ia-02 and test--ogrl-ia-02-secret-hygiene, renamed in your library. Update GitHub to v0.9.3 to enable it.",
+    ),
+  ).toBeVisible();
+
+  const update = github.getByRole("status");
+  await expect(update).toContainText("Update available: v0.9.3");
   await github.scrollIntoViewIfNeeded();
-  await shot("integration-template-error");
+  await shot("integration-update-available");
+  await update.getByRole("button", { name: "Update to GitHub v0.9.3" }).click();
+  await expect(update.getByText("Update queued")).toBeVisible();
+});
+
+test("the install dialog lists registry integrations that aren't installed", async ({ page }) => {
+  await page.goto(PAGE);
+  await page.getByRole("button", { name: "Install", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const fromRegistry = dialog.getByLabel("From the registry");
+  await expect(fromRegistry.getByText("Google Workspace")).toBeVisible();
+  await expect(fromRegistry.getByText("Okta")).toHaveCount(0);
+  await fromRegistry.getByRole("button", { name: "Install Google Workspace v0.2.0" }).click();
+  await expect(fromRegistry.getByText("Install queued")).toBeVisible();
 });

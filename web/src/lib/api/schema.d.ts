@@ -158,6 +158,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/library/releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Published library versions, newest first.
+         * @description Versions the configured library source can pull by version. A git source lists `library-v{version}`, `v{version}`, and bare `{version}` tags; a tarball or directory source lists the one revision it holds.
+         */
+        get: operations["getLibraryReleases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/replacements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Organization references to library ids the pinned revision renamed.
+         * @description RFC 0002 section 5. From the pinned revision's manifest `replacements` (RFC 0001 section 6.5): each retired id that a current organization object still references, with the object and JSON pointer of each reference.
+         */
+        get: operations["listLibraryReplacements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/replacements/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Re-point organization references to renamed library ids.
+         * @description Writes a new revision of each affected organization object with references to the chosen retired ids (all pending ones when `ids` is omitted) rewritten to their successors. Each write goes through the ordinary update path, so it needs the operator's write permission for that type; an object that cannot be updated is skipped and reported.
+         */
+        post: operations["applyLibraryReplacements"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/library/pull": {
         parameters: {
             query?: never;
@@ -169,7 +229,7 @@ export interface paths {
         put?: never;
         /**
          * Replace the library projection with one revision of this repository.
-         * @description RFC 0002 section 5. Returns a job. Organization objects are left in place.
+         * @description RFC 0002 section 5. Returns a job whose `report` is a `LibraryPullReport`. Organization objects are left in place. With `dry_run` the job reports what the pull would change and changes nothing.
          */
         post: operations["pullLibrary"];
         delete?: never;
@@ -1791,6 +1851,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/integrations/registry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Integrations in the registry, with the version to install or update to.
+         * @description RFC 0005 section 4. Reads the registry index (`FATHOM_INTEGRATION_REGISTRY`, cached; `refresh` re-reads it). For each integration, `offered` is the newest version whose `library` range admits the pinned library version; install it with `POST /integrations` using its `url` and `digest`.
+         */
+        get: operations["getIntegrationRegistry"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/integrations/{id}": {
         parameters: {
             query?: never;
@@ -2248,6 +2328,106 @@ export interface components {
         LibraryPullRequest: {
             version?: string;
             commit?: string;
+            /**
+             * @description Report what the pull would change without changing anything.
+             * @default false
+             */
+            dry_run?: boolean;
+        };
+        LibraryRelease: {
+            version: string;
+            tag?: string;
+            commit?: string;
+            /** @description This is the pinned version. */
+            current: boolean;
+            /** @description Published after the pinned version (every release when nothing is pinned). */
+            newer: boolean;
+        };
+        LibraryReleases: {
+            pinned?: string;
+            data: components["schemas"]["LibraryRelease"][];
+        };
+        ReplacementReferences: {
+            /** @description The retired library id. */
+            id: string;
+            replaced_by: string;
+            since?: string;
+            references: {
+                object_id: string;
+                type: string;
+                /** @description JSON pointers to each reference in the object. */
+                pointers: string[];
+            }[];
+        };
+        LibraryReplacements: {
+            data: components["schemas"]["ReplacementReferences"][];
+        };
+        ReplacementApply: {
+            /** @description Retired ids to re-point. Every pending one when omitted. */
+            ids?: string[];
+        };
+        ReplacementResult: {
+            updated: string[];
+            skipped: {
+                object_id: string;
+                detail: string;
+            }[];
+        };
+        TemplateImpact: {
+            integration: string;
+            name?: string;
+            version: string;
+            template: string;
+            /** @description Every ref resolves at the pinned revision. */
+            before: boolean;
+            /** @description Every ref resolves at the pulled revision. */
+            after: boolean;
+            unresolved: {
+                /** @enum {string} */
+                field: "control_ref" | "fulfills_ref";
+                id: string;
+                /** @description The revision renamed `id`; the integration needs a release that uses this. */
+                replaced_by?: string;
+            }[];
+        };
+        StatusMove: {
+            control_id?: string;
+            requirement_id?: string;
+            before: string;
+            after: string;
+        };
+        /** @description What a library pull changed, or with `dry_run` would change, evaluated for every program at `at` against the old and the new revision (RFC 0002 section 5). */
+        LibraryPullReport: {
+            /** Format: date-time */
+            at: string;
+            dry_run?: boolean;
+            /** @description The version pinned when the job ran. */
+            from_version?: string;
+            version: string;
+            commit?: string;
+            objects: number;
+            added: number;
+            /** @description Incoming ids the projection already held, changed or not. */
+            replaced: number;
+            /** @description Held ids whose body the revision changes. */
+            changed?: number;
+            /** @description Library ids the revision no longer has. */
+            revoked: string[];
+            programs: {
+                program_id: string;
+                controls: components["schemas"]["StatusMove"][];
+                requirements: components["schemas"]["StatusMove"][];
+            }[];
+            /** @description Renamed ids (the revision's manifest `replacements`) that organization objects reference. Re-point them with `POST /library/replacements/apply` after pulling. */
+            replacements?: components["schemas"]["ReplacementReferences"][];
+            /** @description Enabled integration templates (RFC 0005 section 8) whose library refs resolve differently after the pull, or not at all. */
+            integrations?: components["schemas"]["TemplateImpact"][];
+            stale_reviews?: {
+                [key: string]: unknown;
+            }[];
+            withdrawn?: {
+                [key: string]: unknown;
+            }[];
         };
         ProviderPin: {
             id: string;
@@ -2291,10 +2471,47 @@ export interface components {
             result_id?: string;
             /** @description Names downloadable from `/jobs/{id}/files/{filename}` after a render succeeds. */
             files?: string[];
+            /** @description What the job was asked to do. */
+            request?: {
+                [key: string]: unknown;
+            };
+            /** @description What the job found. A library pull's is a `LibraryPullReport`. */
+            report?: {
+                [key: string]: unknown;
+            };
         };
         JobPage: {
             data: components["schemas"]["Job"][];
             page: components["schemas"]["Page"];
+        };
+        RegistryOffer: {
+            version: string;
+            url: string;
+            digest: string;
+            /** @description ogrl-library versions this release's templates target. */
+            library?: string;
+            published?: string;
+        };
+        RegistryEntry: {
+            id: string;
+            name: string;
+            publisher: string;
+            description?: string;
+            repository?: string;
+            /** @description The enabled version, when installed. */
+            installed?: string;
+            /** @description The newest listed version, compatible with the pinned library or not. */
+            newest?: string;
+            offered?: components["schemas"]["RegistryOffer"];
+            /** @description `offered` is newer than `installed`. */
+            update: boolean;
+        };
+        IntegrationRegistry: {
+            /** @description The registry revision read. */
+            commit?: string;
+            /** @description The pinned library version offers were chosen for. */
+            library?: string;
+            data: components["schemas"]["RegistryEntry"][];
         };
         /** @description An installed integration package (RFC 0005 section 3). */
         Integration: {
@@ -2350,7 +2567,16 @@ export interface components {
                 test_name?: string;
                 control_ref?: string;
                 runner?: string;
+                /** @description Refs that do not resolve against the pinned library; enabling the template fails until they do. `replaced_by` names the successor when the library renamed the id, which an update of the integration should use. */
+                unresolved?: {
+                    /** @enum {string} */
+                    field: "control_ref" | "fulfills_ref";
+                    id: string;
+                    replaced_by?: string;
+                }[];
             }[];
+            /** @description ogrl-library versions the templates target (manifest `library`, RFC 0005 section 3). */
+            library?: string;
             /**
              * @description What query sources over this integration are defined against; absent when it supports none.
              * @enum {string}
@@ -3812,6 +4038,75 @@ export interface operations {
                     "application/json": components["schemas"]["LibraryPin"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getLibraryReleases: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Releases, with the pinned one and newer ones marked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryReleases"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listLibraryReplacements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pending re-points. Empty when nothing references a retired id. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryReplacements"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    applyLibraryReplacements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplacementApply"];
+            };
+        };
+        responses: {
+            /** @description What was re-pointed and what was skipped. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplacementResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
         };
     };
@@ -7230,6 +7525,30 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             412: components["responses"]["PreconditionFailed"];
+        };
+    };
+    getIntegrationRegistry: {
+        parameters: {
+            query?: {
+                refresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The registry's integrations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationRegistry"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
         };
     };
     getIntegration: {
